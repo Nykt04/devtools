@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DevTools
 
-## Getting Started
+A privacy-first, 100% browser-local file and media utility hub built with Next.js App Router, TypeScript, Tailwind CSS, and Serwist (offline PWA). Files are processed directly in your browser using Canvas, WebAssembly, and on-device AI — nothing is ever uploaded to a server.
 
-First, run the development server:
+## Included Tools
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Image Compressor & Converter** (`image-compressor`) — Canvas + `upng-js` for JPEG, WebP, AVIF, and quantized PNG
+- **Background Remover** (`background-remover`) — On-device AI segmentation via `@imgly/background-removal`
+- **Video Compressor** (`video-compressor`) — Single-threaded FFmpeg WASM (`@ffmpeg/ffmpeg`) with MP4/H.264 presets
+- **PDF Compressor** (`pdf-compressor`) — Client-side page re-encoding via `pdfjs-dist` + `pdf-lib`
+- **PDF Merge** (`pdf-merge`) — Lossless multi-PDF reordering and merging via `pdf-lib`
+- **ZIP & File Compressor** (`zip-compressor`) — Fast client-side ZIP creation & extraction via `fflate`
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `npm run dev` — Start local development server
+- `npm run build` — Production build (`next build --webpack` for Serwist service worker bundling)
+- `npm run start` — Serve production build
+- `npm run lint` — Run ESLint
+- `npm test` — Run Vitest unit tests
+- `npm run e2e` — Run Playwright end-to-end smoke tests
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploying to Vercel
 
-## Learn More
+1. Push the repository and import it into Vercel.
+2. Set `NEXT_PUBLIC_SITE_URL` (e.g., `https://yourdomain.com`) in Environment Variables so `sitemap.xml` and `robots.txt` emit canonical URLs.
+3. Keep the default `npm run build` script (`next build --webpack`) so Serwist generates `public/sw.js`.
 
-To learn more about Next.js, take a look at the following resources:
+## Adding a New Tool
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Add a pure-data `ToolDef` entry to [`src/tools/registry.ts`](./src/tools/registry.ts).
+2. Create a client workspace component at `src/tools/<slug>/index.tsx` (consuming initial dropped files with `peekHandoff` / `clearHandoff` and lazily importing its processor from `src/lib/engines/`).
+3. Register the dynamic (`ssr: false`) component entry in [`src/tools/components.tsx`](./src/tools/components.tsx).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Routes (`/tools/<slug>`), SEO metadata, FAQ JSON-LD, `sitemap.xml`, `Cmd+K` search, and Homepage Universal Dropzone suggestions derive automatically from `src/tools/registry.ts`.
 
-## Deploy on Vercel
+## Licensing Note
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **`@imgly/background-removal` is licensed under AGPL-3.0.** This is compatible with open-source AGPL distribution; if you deploy DevTools as a closed-source commercial service, obtain a commercial license from IMG.LY or swap the background removal engine isolated in [`src/lib/engines/background.ts`](./src/lib/engines/background.ts).

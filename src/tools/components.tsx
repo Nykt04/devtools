@@ -1,0 +1,46 @@
+'use client';
+
+import type { ComponentType } from 'react';
+import dynamic from 'next/dynamic';
+
+function ToolLoadingSpinner() {
+  return (
+    <div className="flex items-center justify-center py-14 text-sm font-bold text-black">
+      <div className="h-5 w-5 animate-spin rounded-sm border-[3px] border-black border-t-transparent" />
+      <span className="ml-3">Loading tool workspace…</span>
+    </div>
+  );
+}
+
+export const toolComponents: Record<string, ComponentType> = {
+  'image-compressor': dynamic(() => import('./image-compressor'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
+  'background-remover': dynamic(() => import('./background-remover'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
+  'video-compressor': dynamic(() => import('./video-compressor'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
+  'pdf-compressor': dynamic(() => import('./pdf-compressor'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
+  'pdf-merge': dynamic(() => import('./pdf-merge'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
+  'zip-compressor': dynamic(() => import('./zip-compressor'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
+};
+
+export function ToolWorkspace({ slug }: { slug: string }) {
+  const Component = toolComponents[slug];
+  if (!Component) return null;
+  return <Component />;
+}
