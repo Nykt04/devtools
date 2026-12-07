@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React from 'react';
 import { AlertTriangle, CheckCircle2, Download, RotateCcw } from 'lucide-react';
+import { useObjectUrl } from '@/components/tool-ui/use-object-url';
 import type { EngineResult } from '@/lib/engines/types';
 import { formatBytes } from '@/lib/file-utils';
 
@@ -20,23 +21,8 @@ export function ResultCard({
   onReset,
   preview,
 }: ResultCardProps) {
-  const resultUrl = useMemo(() => URL.createObjectURL(result.blob), [result.blob]);
-  const originalUrl = useMemo(
-    () => (originalFile ? URL.createObjectURL(originalFile) : null),
-    [originalFile],
-  );
-
-  useEffect(() => {
-    return () => {
-      URL.revokeObjectURL(resultUrl);
-    };
-  }, [resultUrl]);
-
-  useEffect(() => {
-    return () => {
-      if (originalUrl) URL.revokeObjectURL(originalUrl);
-    };
-  }, [originalUrl]);
+  const resultUrl = useObjectUrl(result.blob);
+  const originalUrl = useObjectUrl(originalFile);
 
   const savedBytes = result.originalBytes - result.outputBytes;
   const savedPct =
@@ -105,11 +91,11 @@ export function ResultCard({
         </div>
       )}
 
-      {preview && <div>{preview(resultUrl)}</div>}
+      {preview && resultUrl && <div>{preview(resultUrl)}</div>}
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <a
-          href={resultUrl}
+          href={resultUrl ?? undefined}
           download={result.filename}
           className="nb-btn nb-btn-primary text-sm"
         >

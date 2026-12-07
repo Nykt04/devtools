@@ -25,7 +25,7 @@ export default function HomePage() {
           {BRAND.name}
         </h1>
         <p className="mx-auto max-w-xl text-base font-medium text-nb-ink sm:text-lg">
-          {BRAND.tagline}. Compress media, remove backgrounds, and manage PDFs or ZIPs with instant results.
+          {BRAND.tagline}. Compress media, remove backgrounds, and convert or manage PDFs, Office docs, data & ZIPs with instant results.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">

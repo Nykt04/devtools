@@ -37,6 +37,10 @@ export const toolComponents: Record<string, ComponentType> = {
     ssr: false,
     loading: () => <ToolLoadingSpinner />,
   }),
+  'file-converter': dynamic(() => import('./file-converter'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
 };
 
 export function ToolWorkspace({ slug }: { slug: string }) {

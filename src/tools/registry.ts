@@ -1,3 +1,8 @@
+import {
+  ALL_SUPPORTED_EXTENSIONS,
+  ALL_SUPPORTED_MIMES,
+} from '@/lib/engines/convert/formats';
+
 export type ToolCategory = 'Image' | 'Video' | 'PDF' | 'Files';
 
 export interface ToolFaq {
@@ -226,6 +231,64 @@ export const tools: ToolDef[] = [
       ],
     },
     maxRecommendedMB: { warn: 500, block: 1500 },
+  },
+  {
+    slug: 'file-converter',
+    name: 'Universal File Converter',
+    category: 'Files',
+    tagline: 'Convert PDF, Word, Excel, CSV, JSON, Markdown, images, audio & video locally.',
+    icon: 'ArrowLeftRight',
+    keywords: [
+      'convert',
+      'file converter',
+      'pdf to word',
+      'word to pdf',
+      'docx',
+      'excel',
+      'xlsx',
+      'csv',
+      'tsv',
+      'json',
+      'yaml',
+      'markdown',
+      'html',
+      'pdf to png',
+      'pdf to jpg',
+      'image to pdf',
+      'mp4 to mp3',
+      'audio converter',
+      'video converter',
+      'gif',
+    ],
+    accept: {
+      mimeTypes: ALL_SUPPORTED_MIMES,
+      extensions: ALL_SUPPORTED_EXTENSIONS,
+    },
+    multiple: false,
+    seo: {
+      title: 'Free Universal File Converter — PDF, Word, Excel & Media in Browser',
+      description:
+        'Convert PDF to Word, Word to PDF, Excel to CSV/JSON/PDF, Markdown, images, audio, and video 100% locally in your browser with zero uploads.',
+      faqs: [
+        {
+          q: 'Are my documents and spreadsheets uploaded to a server?',
+          a: 'No. Every conversion — PDF, Word (.docx), Excel (.xlsx), CSV, JSON, Markdown, images, audio, and video — runs strictly inside your browser memory. Nothing ever leaves your device.',
+        },
+        {
+          q: 'Which document and spreadsheet conversions are supported?',
+          a: 'Convert PDF ↔ Word (.docx), PDF → TXT/Markdown/HTML/PNG/JPEG/WebP, Word (.docx) → PDF/HTML/Markdown/TXT, Excel (.xlsx) ↔ CSV/TSV/JSON/YAML/HTML/Markdown/PDF/Word, and Markdown/HTML/TXT ↔ PDF/Word.',
+        },
+        {
+          q: 'Why are legacy .doc or .xls files not accepted?',
+          a: 'DevTools supports modern Office Open XML formats (.docx and .xlsx) cleanly in pure browser JavaScript without server-side LibreOffice binaries. Save legacy .doc/.xls files as .docx/.xlsx first to convert them.',
+        },
+        {
+          q: 'How does multi-page PDF to PNG/JPEG/WebP export work?',
+          a: 'Single-page PDFs download directly as an image file, while multi-page PDFs automatically package every rendered page (page-1, page-2, …) into a single ZIP archive.',
+        },
+      ],
+    },
+    maxRecommendedMB: { warn: 50, block: 150 },
   },
 ];
 

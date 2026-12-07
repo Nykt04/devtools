@@ -1,12 +1,15 @@
+import fs from 'node:fs';
+import mammoth from 'mammoth';
 import { expect, test } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import { Document, Packer, Paragraph, TextRun } from 'docx';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { tools } from '../src/tools/registry';
 
 // 1x1 transparent PNG
 const PNG_1X1_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
-test('homepage renders logo and all 6 tool links', async ({ page }) => {
+test('homepage renders logo and all tool links', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('header svg').first()).toBeVisible();
 
@@ -132,6 +135,153 @@ test('PDF Merge combines two PDFs and downloads merged.pdf', async ({ page }) =>
   expect(download.suggestedFilename()).toBe('merged.pdf');
 });
 
+test('file converter converts CSV to XLSX and downloads data.xlsx', async ({ page }) => {
+  await page.goto('/tools/file-converter');
+
+  const fileInput = page.locator('input[type="file"]').first();
+  await fileInput.setInputFiles({
+    name: 'data.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Name,Role\nAlice,Engineer\nBob,Designer'),
+  });
+
+  await expect(page.getByRole('button', { name: /Convert to Excel \(\.xlsx\)/i })).toBeVisible();
+  await page.getByRole('button', { name: /Convert to Excel \(\.xlsx\)/i }).click();
+
+  const downloadLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(downloadLink).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    downloadLink.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('data.xlsx');
+  expect(await download.failure()).toBeNull();
+});
+
+test('universal dropzone hands off Markdown to File Converter and downloads PDF', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  await page.getByLabel('Drop or select any file').setInputFiles({
+    name: 'notes.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# Local Notes\n\nConverted in browser.'),
+  });
+
+  const suggestion = page.getByRole('button', { name: /Universal File Converter/i });
+  await expect(suggestion).toBeVisible();
+  await suggestion.click();
+
+  await expect(page).toHaveURL(/\/tools\/file-converter$/);
+  await page.getByRole('button', { name: /Convert to PDF/i }).click();
+
+  const downloadLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(downloadLink).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    downloadLink.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('notes.pdf');
+  expect(await download.failure()).toBeNull();
+});
+
+test('file converter converts PDF to Word (.docx) and downloads sample.docx', async ({
+  page,
+}) => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pg = doc.addPage();
+  pg.drawText('Hello PDF to Word', { x: 50, y: 720, size: 18, font });
+  const pdfBuf = Buffer.from(await doc.save());
+
+  await page.goto('/tools/file-converter');
+
+  const fileInput = page.locator('input[type="file"]').first();
+  await fileInput.setInputFiles({
+    name: 'sample.pdf',
+    mimeType: 'application/pdf',
+    buffer: pdfBuf,
+  });
+
+  await expect(page.getByRole('button', { name: /Editable 1:1 Word/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByLabel(/Enable local OCR for scanned PDF pages/i)).toBeChecked();
+  await expect(page.getByRole('button', { name: /Convert to Word \(\.docx\)/i })).toBeVisible();
+  await page.getByRole('button', { name: /Convert to Word \(\.docx\)/i }).click();
+
+  const downloadLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(downloadLink).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    downloadLink.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('sample.docx');
+  expect(await download.failure()).toBeNull();
+  const dlPath = await download.path();
+  expect(dlPath).not.toBeNull();
+  expect(fs.statSync(dlPath!).size).toBeGreaterThan(1000);
+  const extracted = await mammoth.extractRawText({ buffer: fs.readFileSync(dlPath!) });
+  expect(extracted.value).toContain('Hello PDF to Word');
+});
+
+test('file converter converts Word (.docx) to 1:1 PDF even with dark mode enabled', async ({
+  page,
+}) => {
+  const docxDoc = new Document({
+    sections: [
+      {
+        children: [
+          new Paragraph({
+            children: [new TextRun({ text: 'Financial Summary', bold: true, size: 32 })],
+          }),
+          new Paragraph({
+            children: [new TextRun({ text: 'Rendered 1:1 locally in browser.' })],
+          }),
+        ],
+      },
+    ],
+  });
+  const docxBuf = Buffer.from(await Packer.toArrayBuffer(docxDoc));
+
+  await page.goto('/tools/file-converter');
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+
+  const fileInput = page.locator('input[type="file"]').first();
+  await fileInput.setInputFiles({
+    name: 'memo.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: docxBuf,
+  });
+
+  await expect(page.getByRole('button', { name: /1:1 Exact Layout/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: /Convert to PDF/i }).click();
+
+  const downloadLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(downloadLink).toBeVisible({ timeout: 15000 });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    downloadLink.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('memo.pdf');
+  expect(await download.failure()).toBeNull();
+
+  const dlPath = await download.path();
+  expect(dlPath).not.toBeNull();
+  const outPdf = await PDFDocument.load(fs.readFileSync(dlPath!));
+  expect(outPdf.getPageCount()).toBeGreaterThanOrEqual(1);
+});
+
 test('Install App button opens and closes the PWA install guide dialog', async ({ page }) => {
   await page.goto('/');
 
@@ -204,6 +354,15 @@ test('mobile viewport 375x812 has no horizontal overflow with long unspaced file
     buffer: Buffer.from('%PDF-1.4'),
   });
   await expect(page.getByRole('button', { name: 'Compress PDF' })).toBeVisible();
+  await assertNoOverflow();
+
+  await page.goto('/tools/file-converter');
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'extremely_long_unspaced_docx_filename_for_mobile_375px_layout_regression_check_across_file_converter_2026.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from('placeholder-docx'),
+  });
+  await expect(page.getByRole('button', { name: /Convert to PDF/i })).toBeVisible();
   await assertNoOverflow();
 
   await page.goto('/');

@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { FileDrop } from '@/components/tool-ui/FileDrop';
 import { ProgressBar } from '@/components/tool-ui/ProgressBar';
 import { ResultCard } from '@/components/tool-ui/ResultCard';
 import { ErrorBox } from '@/components/tool-ui/ErrorBox';
 import { formatToolError } from '@/components/tool-ui/error-message';
+import { useObjectUrlList } from '@/components/tool-ui/use-object-url';
 import { formatBytes } from '@/lib/file-utils';
 import { clearHandoff, peekHandoff } from '@/lib/handoff-store';
 import type { EngineResult, ProcessPhase } from '@/lib/engines/types';
@@ -22,22 +23,7 @@ function ExtractedFilesList({
   files: File[];
   onReset: () => void;
 }) {
-  const entries = useMemo(
-    () =>
-      files.map((f) => ({
-        file: f,
-        url: URL.createObjectURL(f),
-      })),
-    [files],
-  );
-
-  useEffect(() => {
-    return () => {
-      for (const entry of entries) {
-        URL.revokeObjectURL(entry.url);
-      }
-    };
-  }, [entries]);
+  const entries = useObjectUrlList(files);
 
   return (
     <div className="nb-card space-y-4 p-5">

@@ -7,10 +7,10 @@ import { setHandoff, consumeHandoff } from '@/lib/handoff-store';
 import { dedupeName, formatBytes, replaceExt, checkSize } from '@/lib/file-utils';
 
 describe('toolRegistry', () => {
-  it('contains 6 unique tools with complete SEO metadata and FAQs', () => {
-    expect(tools).toHaveLength(6);
+  it('contains 7 unique tools with complete SEO metadata and FAQs', () => {
+    expect(tools).toHaveLength(7);
     const slugs = new Set(tools.map((t) => t.slug));
-    expect(slugs.size).toBe(6);
+    expect(slugs.size).toBe(7);
 
     for (const tool of tools) {
       expect(tool.seo.title.length).toBeGreaterThan(5);
@@ -45,6 +45,33 @@ describe('matchTools', () => {
     const matches = matchTools([{ name: 'clip.mkv', type: '' }]);
     const slugs = matches.map((t) => t.slug);
     expect(slugs).toContain('video-compressor');
+  });
+
+  it('matches docx, xlsx, csv, md, and json to file-converter first and zip-compressor last', () => {
+    for (const sample of [
+      { name: 'report.docx', type: '' },
+      { name: 'budget.xlsx', type: '' },
+      { name: 'table.csv', type: 'text/csv' },
+      { name: 'notes.md', type: 'text/markdown' },
+      { name: 'config.json', type: 'application/json' },
+    ]) {
+      const slugs = matchTools([sample]).map((t) => t.slug);
+      expect(slugs[0]).toBe('file-converter');
+      expect(slugs[slugs.length - 1]).toBe('zip-compressor');
+    }
+  });
+
+  it('matches a single PDF to file-converter while excluding it for multiple PDFs', () => {
+    const single = matchTools([{ name: 'doc.pdf', type: 'application/pdf' }]).map((t) => t.slug);
+    expect(single).toContain('file-converter');
+    expect(single).toContain('pdf-compressor');
+
+    const multi = matchTools([
+      { name: 'a.pdf', type: 'application/pdf' },
+      { name: 'b.pdf', type: 'application/pdf' },
+    ]).map((t) => t.slug);
+    expect(multi[0]).toBe('pdf-merge');
+    expect(multi).not.toContain('file-converter');
   });
 });
 

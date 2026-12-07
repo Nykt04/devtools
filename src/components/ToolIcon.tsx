@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ArrowLeftRight,
   Eraser,
   FileArchive,
   FileDown,
@@ -17,6 +18,8 @@ interface ToolIconProps {
 
 export function ToolIcon({ name, className = 'w-5 h-5' }: ToolIconProps) {
   switch (name) {
+    case 'ArrowLeftRight':
+      return <ArrowLeftRight className={className} />;
     case 'ImageDown':
       return <ImageDown className={className} />;
     case 'Eraser':

@@ -34,6 +34,9 @@ export const viewport: Viewport = {
 const THEME_INIT_SCRIPT =
   "try{var t=localStorage.getItem('devtools:theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}";
 
+const DEV_SW_CLEANUP_SCRIPT =
+  "try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});});}if('caches' in window){caches.delete('next-static-js-assets');caches.delete('static-js-assets');}}catch(e){}";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -47,6 +50,9 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {process.env.NODE_ENV === 'development' && (
+          <script dangerouslySetInnerHTML={{ __html: DEV_SW_CLEANUP_SCRIPT }} />
+        )}
       </head>
       <body className="flex min-h-full flex-col bg-nb-bg text-nb-ink">
         <Header />

@@ -70,7 +70,7 @@ export function UniversalDropzone() {
           Drop any file to see matching tools
         </h2>
         <p className={`mt-1.5 text-sm font-medium ${dragging ? 'text-black' : 'text-nb-muted'}`}>
-          Images, videos, PDFs, or any files to archive — processed 100% locally in your browser.
+          Images, videos, PDFs, Word, Excel, CSV, JSON, Markdown, or any files — processed 100% locally in your browser.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">

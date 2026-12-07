@@ -33,7 +33,7 @@ export function supportsWebCodecs(): boolean {
   );
 }
 
-function resetFfmpeg(): void {
+export function resetFfmpeg(): void {
   if (ffmpegSingleton) {
     try {
       ffmpegSingleton.terminate();
@@ -45,7 +45,7 @@ function resetFfmpeg(): void {
   loadPromise = null;
 }
 
-async function getFfmpeg(
+export async function getFfmpeg(
   onProgress?: ProgressCallback,
   signal?: AbortSignal,
 ): Promise<FFmpeg> {
