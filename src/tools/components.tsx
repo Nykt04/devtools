@@ -5,8 +5,8 @@ import dynamic from 'next/dynamic';
 
 function ToolLoadingSpinner() {
   return (
-    <div className="flex items-center justify-center py-14 text-sm font-bold text-black">
-      <div className="h-5 w-5 animate-spin rounded-sm border-[3px] border-black border-t-transparent" />
+    <div className="flex items-center justify-center py-14 text-sm font-bold text-nb-ink">
+      <div className="h-5 w-5 animate-spin border-[3px] border-nb-ink border-t-transparent" />
       <span className="ml-3">Loading tool workspace…</span>
     </div>
   );

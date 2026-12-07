@@ -84,12 +84,12 @@ export default function BackgroundRemoverTool() {
         showSizeWarning={false}
         onReset={reset}
         preview={(url) => (
-          <div className="checkerboard-bg overflow-hidden rounded-lg border-[3px] border-black p-4">
+          <div className="checkerboard-bg overflow-hidden border-[3px] border-nb-ink p-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={url}
               alt={result.filename}
-              className="mx-auto max-h-80 rounded object-contain"
+              className="mx-auto max-h-80 object-contain"
             />
           </div>
         )}
@@ -109,23 +109,27 @@ export default function BackgroundRemoverTool() {
         />
       ) : (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-[3px] border-black bg-nb-bg px-4 py-3 text-sm">
-            <div>
-              <span className="font-extrabold text-black">{file.name}</span>{' '}
-              <span className="font-semibold text-neutral-700">({formatBytes(file.size)})</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-[3px] border-nb-ink bg-nb-bg px-4 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <span className="block truncate font-extrabold text-nb-ink" title={file.name}>
+                {file.name}
+              </span>
+              <span className="text-xs font-semibold text-nb-muted">
+                ({formatBytes(file.size)})
+              </span>
             </div>
             <button
               type="button"
               onClick={reset}
               disabled={running}
-              className="font-bold text-black underline decoration-2 underline-offset-2 hover:text-nb-indigo disabled:opacity-50"
+              className="shrink-0 font-bold text-nb-ink underline decoration-2 underline-offset-2 hover:text-nb-accent disabled:opacity-50"
             >
               Change file
             </button>
           </div>
 
           <label className="block max-w-sm space-y-1.5 text-sm">
-            <span className="block text-xs font-extrabold uppercase tracking-wide text-black">
+            <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
               Model speed / quality
             </span>
             <select
@@ -139,7 +143,7 @@ export default function BackgroundRemoverTool() {
             </select>
           </label>
 
-          <p className="text-xs font-semibold text-neutral-700">
+          <p className="text-xs font-semibold text-nb-muted">
             First run downloads the selected local AI model and caches it in your browser for future and offline use.
           </p>
 

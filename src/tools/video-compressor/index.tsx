@@ -94,7 +94,7 @@ export default function VideoCompressorTool() {
           <video
             src={url}
             controls
-            className="mx-auto max-h-80 w-full rounded-lg border-[3px] border-black bg-black"
+            className="mx-auto max-h-80 w-full border-[3px] border-nb-ink bg-black"
           />
         )}
       />
@@ -105,7 +105,7 @@ export default function VideoCompressorTool() {
     <div className="space-y-5">
       {lowRamNotice && (
         <div className="nb-alert-warn flex items-start gap-2.5 px-4 py-3 text-xs font-bold">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-black" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-nb-ink" />
           <span>
             Low device memory detected (&lt;4 GB RAM). Large video compressions may be slow or run out of tab memory—keep clips short or select 720p/480p.
           </span>
@@ -122,24 +122,28 @@ export default function VideoCompressorTool() {
         />
       ) : (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-[3px] border-black bg-nb-bg px-4 py-3 text-sm">
-            <div>
-              <span className="font-extrabold text-black">{file.name}</span>{' '}
-              <span className="font-semibold text-neutral-700">({formatBytes(file.size)})</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-[3px] border-nb-ink bg-nb-bg px-4 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <span className="block truncate font-extrabold text-nb-ink" title={file.name}>
+                {file.name}
+              </span>
+              <span className="text-xs font-semibold text-nb-muted">
+                ({formatBytes(file.size)})
+              </span>
             </div>
             <button
               type="button"
               onClick={reset}
               disabled={running}
-              className="font-bold text-black underline decoration-2 underline-offset-2 hover:text-nb-indigo disabled:opacity-50"
+              className="shrink-0 font-bold text-nb-ink underline decoration-2 underline-offset-2 hover:text-nb-accent disabled:opacity-50"
             >
               Change file
             </button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm">
-              <span className="block text-xs font-extrabold uppercase tracking-wide text-black">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="min-w-0 space-y-1.5 text-sm">
+              <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                 Quality preset
               </span>
               <select
@@ -154,8 +158,8 @@ export default function VideoCompressorTool() {
               </select>
             </label>
 
-            <label className="space-y-1.5 text-sm">
-              <span className="block text-xs font-extrabold uppercase tracking-wide text-black">
+            <label className="min-w-0 space-y-1.5 text-sm">
+              <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                 Max resolution
               </span>
               <select

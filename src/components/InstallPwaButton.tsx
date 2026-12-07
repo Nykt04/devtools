@@ -95,7 +95,7 @@ export function InstallPwaButton() {
         type="button"
         onClick={handleInstallClick}
         aria-label="Install App"
-        className="nb-btn !bg-nb-cyan !px-3 !py-1.5 text-sm text-black"
+        className="nb-btn nb-btn-primary !px-3 !py-1.5 text-sm"
       >
         <Download className="h-4 w-4 text-black" />
         <span className="hidden sm:inline">Install App</span>
@@ -113,30 +113,30 @@ export function InstallPwaButton() {
             className="nb-card w-full max-w-md space-y-4 p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-3 border-b-[3px] border-black pb-3">
-              <h2 className="text-lg font-black text-black">
+            <div className="flex items-center justify-between gap-3 border-b-[3px] border-nb-ink pb-3">
+              <h2 className="text-lg font-black text-nb-ink">
                 Install {BRAND.name}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowHelp(false)}
                 aria-label="Close install dialog"
-                className="rounded-md border-2 border-black bg-nb-bg p-1 text-black hover:bg-nb-yellow"
+                className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-black"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <ul className="space-y-2.5 text-sm font-medium text-black">
-              <li className="rounded-lg border-2 border-black bg-nb-bg px-3.5 py-2.5">
+            <ul className="space-y-2.5 text-sm font-medium text-nb-ink">
+              <li className="border-2 border-nb-ink bg-nb-bg px-3.5 py-2.5">
                 <span className="font-extrabold">Chrome / Edge / Brave:</span>{' '}
                 Click the Install icon on the right side of the address bar, or open the browser menu → <span className="font-extrabold">Install {BRAND.name}</span>.
               </li>
-              <li className="rounded-lg border-2 border-black bg-nb-bg px-3.5 py-2.5">
+              <li className="border-2 border-nb-ink bg-nb-bg px-3.5 py-2.5">
                 <span className="font-extrabold">iOS / Safari:</span>{' '}
                 Tap <span className="font-extrabold">Share</span> → <span className="font-extrabold">Add to Home Screen</span>.
               </li>
-              <li className="rounded-lg border-2 border-black bg-nb-bg px-3.5 py-2.5">
+              <li className="border-2 border-nb-ink bg-nb-bg px-3.5 py-2.5">
                 <span className="font-extrabold">Tip:</span>{' '}
                 Native one-click install requires a regular browser window on <code className="font-mono font-bold">localhost</code> or HTTPS (embedded preview tabs hide the prompt).
               </li>

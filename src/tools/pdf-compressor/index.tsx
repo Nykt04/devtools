@@ -92,16 +92,20 @@ export default function PdfCompressorTool() {
         />
       ) : (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-[3px] border-black bg-nb-bg px-4 py-3 text-sm">
-            <div>
-              <span className="font-extrabold text-black">{file.name}</span>{' '}
-              <span className="font-semibold text-neutral-700">({formatBytes(file.size)})</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-[3px] border-nb-ink bg-nb-bg px-4 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <span className="block truncate font-extrabold text-nb-ink" title={file.name}>
+                {file.name}
+              </span>
+              <span className="text-xs font-semibold text-nb-muted">
+                ({formatBytes(file.size)})
+              </span>
             </div>
             <button
               type="button"
               onClick={reset}
               disabled={running}
-              className="font-bold text-black underline decoration-2 underline-offset-2 hover:text-nb-indigo disabled:opacity-50"
+              className="shrink-0 font-bold text-nb-ink underline decoration-2 underline-offset-2 hover:text-nb-accent disabled:opacity-50"
             >
               Change file
             </button>
@@ -109,7 +113,7 @@ export default function PdfCompressorTool() {
 
           <div className="space-y-2.5">
             <label className="block space-y-1.5 text-sm">
-              <span className="block text-xs font-extrabold uppercase tracking-wide text-black">
+              <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                 Compression preset
               </span>
               <select
@@ -124,7 +128,7 @@ export default function PdfCompressorTool() {
               </select>
             </label>
             <div className="nb-alert-warn flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold">
-              <Info className="h-4 w-4 shrink-0 text-black" />
+              <Info className="h-4 w-4 shrink-0 text-nb-ink" />
               <span>
                 Fast Lossless preserves selectable text; Balanced and Strong convert pages to images for higher size savings.
               </span>

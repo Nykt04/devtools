@@ -3,6 +3,8 @@ import { Geist_Mono, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import { Header } from '@/components/Header';
 import { CommandPalette } from '@/components/CommandPalette';
+import { LogoSplash } from '@/components/LogoSplash';
+import { ReleaseNotice, ReleaseVersionTrigger } from '@/components/ReleaseNotice';
 import { BRAND } from '@/lib/brand';
 
 const spaceGrotesk = Space_Grotesk({
@@ -26,8 +28,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#FACC15',
+  themeColor: '#FF5500',
 };
+
+const THEME_INIT_SCRIPT =
+  "try{var t=localStorage.getItem('devtools:theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}";
 
 export default function RootLayout({
   children,
@@ -37,15 +42,26 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${spaceGrotesk.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-nb-bg text-black">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="flex min-h-full flex-col bg-nb-bg text-nb-ink">
         <Header />
-        <main className="flex-1">{children}</main>
-        <footer className="border-t-[3px] border-black bg-white py-6 text-center text-xs font-bold text-black">
-          All processing happens locally in your browser.
+        <main className="flex-1">
+          <ReleaseNotice />
+          {children}
+        </main>
+        <footer className="border-t-[3px] border-nb-ink bg-nb-surface px-4 py-6">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-3 text-center text-xs font-bold text-nb-ink">
+            <span>All processing happens locally in your browser.</span>
+            <ReleaseVersionTrigger />
+          </div>
         </footer>
         <CommandPalette />
+        <LogoSplash />
       </body>
     </html>
   );

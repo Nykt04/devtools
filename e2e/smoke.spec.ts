@@ -10,6 +10,22 @@ test('homepage renders logo and all 6 tool links', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('header svg').first()).toBeVisible();
 
+  const logoButton = page.getByRole('button', { name: 'Animate DevTools logo' });
+  await expect(logoButton).toBeVisible();
+  await logoButton.click();
+  await expect(logoButton.locator('svg')).toHaveAttribute('data-animating', '1');
+
+  const splash = page.getByRole('dialog', { name: 'DevTools logo animation' });
+  await expect(splash).toBeVisible();
+  await splash.click();
+  await expect(splash).not.toBeVisible();
+
+  await logoButton.click();
+  await expect(logoButton.locator('svg')).toHaveAttribute('data-animating', '2');
+  await expect(splash).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(splash).not.toBeVisible();
+
   for (const tool of tools) {
     await expect(page.locator(`a[href="/tools/${tool.slug}"]`)).toBeVisible();
   }
@@ -128,4 +144,114 @@ test('Install App button opens and closes the PWA install guide dialog', async (
 
   await dialog.getByRole('button', { name: 'Got it' }).click();
   await expect(dialog).not.toBeVisible();
+});
+
+test('mobile viewport 375x812 has no horizontal overflow with long unspaced filenames', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+
+  const assertNoOverflow = async () => {
+    const fits = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(fits).toBe(true);
+  };
+
+  const longPngName =
+    'extremely_long_unspaced_filename_for_mobile_375px_layout_regression_check_across_homepage_and_tools_2026_final_v1.png';
+
+  await page.goto('/');
+  await assertNoOverflow();
+
+  await page.getByLabel('Drop or select any file').setInputFiles({
+    name: longPngName,
+    mimeType: 'image/png',
+    buffer: Buffer.from(PNG_1X1_BASE64, 'base64'),
+  });
+
+  const suggestion = page.getByRole('button', { name: /Image Compressor & Converter/i });
+  await expect(suggestion).toBeVisible();
+  await assertNoOverflow();
+
+  const suggestionBox = await suggestion.boundingBox();
+  expect(suggestionBox).not.toBeNull();
+  expect(suggestionBox!.x).toBeGreaterThanOrEqual(0);
+  expect(suggestionBox!.x + suggestionBox!.width).toBeLessThanOrEqual(375);
+
+  await suggestion.click();
+  await expect(page).toHaveURL(/\/tools\/image-compressor$/);
+  await expect(page.getByRole('button', { name: 'Compress Image' })).toBeVisible();
+  await assertNoOverflow();
+
+  await page.getByRole('button', { name: 'Compress Image' }).click();
+  await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
+  await assertNoOverflow();
+
+  await page.goto('/tools/video-compressor');
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'extremely_long_unspaced_video_filename_for_mobile_375px_layout_regression_check_across_video_compressor_2026.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('fake-mp4'),
+  });
+  await expect(page.getByRole('button', { name: 'Compress Video' })).toBeVisible();
+  await assertNoOverflow();
+
+  await page.goto('/tools/pdf-compressor');
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'extremely_long_unspaced_pdf_filename_for_mobile_375px_layout_regression_check_across_pdf_compressor_2026.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4'),
+  });
+  await expect(page.getByRole('button', { name: 'Compress PDF' })).toBeVisible();
+  await assertNoOverflow();
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const navMenu = page.getByRole('dialog', { name: 'Navigation menu' });
+  await expect(navMenu).toBeVisible();
+  await assertNoOverflow();
+});
+
+test('version notice shows on open, dismisses persistently, and reopens from menu', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  const notice = page.getByRole('region', { name: /Release notice v1\.1\.0/i });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Hardware GPU video compression');
+
+  await notice.getByRole('button', { name: 'Got it' }).click();
+  await expect(notice).not.toBeVisible();
+
+  await page.reload();
+  await expect(notice).not.toBeVisible();
+
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const navMenu = page.getByRole('dialog', { name: 'Navigation menu' });
+  await expect(navMenu).toBeVisible();
+
+  await navMenu.getByRole('button', { name: /What's New \(v1\.1\.0\)/i }).click();
+  await expect(notice).toBeVisible();
+});
+
+test('dark mode toggle updates html class, persists across reload, and toggles back', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+
+  const lightBtn = page.getByRole('button', { name: 'Switch to light mode' });
+  await expect(lightBtn).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  await expect(page.getByRole('button', { name: 'Switch to dark mode' })).toBeVisible();
 });

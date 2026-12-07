@@ -46,24 +46,29 @@ export function ResultCard({
   const isLargerOrSame = showSizeWarning && result.outputBytes >= result.originalBytes;
 
   return (
-    <div className="nb-card space-y-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-[2px] border-black pb-3">
-        <div className="flex items-center gap-2 text-black">
-          <CheckCircle2 className="h-5 w-5 text-black" />
-          <span className="font-extrabold text-black">{result.filename}</span>
+    <div className="nb-card min-w-0 space-y-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-[2px] border-nb-ink pb-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-nb-ink">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-nb-ink" />
+          <span
+            className="min-w-0 truncate font-extrabold text-nb-ink"
+            title={result.filename}
+          >
+            {result.filename}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {result.engineLabel && (
-            <span className="nb-badge bg-nb-cyan">{result.engineLabel}</span>
+            <span className="nb-tag !bg-nb-accent font-mono !text-black">{result.engineLabel}</span>
           )}
-          <span className="nb-badge bg-white">
+          <span className="nb-tag bg-nb-surface font-mono">
             {formatBytes(result.originalBytes)} → {formatBytes(result.outputBytes)}
           </span>
           {savedPct > 0 ? (
-            <span className="nb-badge bg-nb-green">-{savedPct}% saved</span>
+            <span className="nb-tag !bg-nb-invert-bg font-mono !text-nb-invert-ink">-{savedPct}% saved</span>
           ) : (
-            <span className="nb-badge bg-nb-bg">
+            <span className="nb-tag !bg-nb-bg font-mono">
               {savedPct === 0 ? '0% change' : `+${Math.abs(savedPct)}%`}
             </span>
           )}
@@ -72,7 +77,7 @@ export function ResultCard({
 
       {result.fellBack && (
         <div className="nb-alert-warn flex items-start gap-2.5 px-3.5 py-2.5 text-xs font-bold">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-black" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-nb-ink" />
           <span>
             Your browser could not encode the selected format natively, so it fell back to{' '}
             {result.blob.type || 'a compatible image format'}.
@@ -82,9 +87,9 @@ export function ResultCard({
 
       {isLargerOrSame && (
         <div className="nb-alert-warn flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs font-bold">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-black" />
-            <span>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-nb-ink" />
+            <span className="min-w-0 break-words">
               Output is not smaller than the original. Try a lower quality preset or keep the original file.
             </span>
           </div>
@@ -92,7 +97,7 @@ export function ResultCard({
             <a
               href={originalUrl}
               download={originalFile.name}
-              className="font-extrabold text-black underline decoration-2 underline-offset-2 hover:text-nb-indigo"
+              className="font-extrabold text-nb-ink underline decoration-2 underline-offset-2 hover:text-nb-accent"
             >
               Download original instead
             </a>

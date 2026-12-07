@@ -27,7 +27,7 @@ export function ToolShell({ tool, children }: ToolShellProps) {
       <div className="mb-6">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-black underline decoration-2 underline-offset-4 hover:text-nb-indigo"
+          className="inline-flex items-center gap-1.5 text-sm font-bold text-nb-ink underline decoration-2 underline-offset-4 hover:text-nb-accent"
         >
           <ArrowLeft className="h-4 w-4" />
           All tools
@@ -35,32 +35,32 @@ export function ToolShell({ tool, children }: ToolShellProps) {
       </div>
 
       <div className="mb-8 space-y-3">
-        <div className="nb-badge">
-          <Lock className="h-3.5 w-3.5" />
+        <p className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wide text-nb-ink">
+          <Lock className="h-3.5 w-3.5 shrink-0" />
           Processed locally — files never leave your device
-        </div>
-        <h1 className="text-3xl font-black tracking-tight text-black sm:text-4xl">
+        </p>
+        <h1 className="text-3xl font-black tracking-tight text-nb-ink sm:text-4xl">
           {tool.name}
         </h1>
-        <p className="text-base font-medium text-neutral-800">{tool.tagline}</p>
+        <p className="text-base font-medium text-nb-muted">{tool.tagline}</p>
       </div>
 
-      <div className="nb-card p-5 sm:p-7">{children}</div>
+      <div className="nb-card min-w-0 p-4 sm:p-7">{children}</div>
 
       <section aria-label="Frequently asked questions" className="mt-12 space-y-4">
-        <h2 className="text-2xl font-black text-black">Frequently Asked Questions</h2>
+        <h2 className="text-2xl font-black text-nb-ink">Frequently Asked Questions</h2>
         <div className="space-y-3">
           {tool.seo.faqs.map((faq) => (
             <details key={faq.q} className="nb-card group overflow-hidden">
-              <summary className="cursor-pointer list-none px-5 py-3.5 font-extrabold text-black marker:hidden group-open:border-b-[3px] group-open:border-black group-open:bg-nb-yellow">
+              <summary className="cursor-pointer list-none px-5 py-3.5 font-extrabold text-nb-ink marker:hidden group-open:border-b-[3px] group-open:border-nb-ink group-open:bg-nb-accent group-open:text-black">
                 <div className="flex items-center justify-between gap-4">
-                  <span>{faq.q}</span>
-                  <span className="text-lg font-black transition-transform group-open:rotate-45">
+                  <span className="min-w-0 break-words">{faq.q}</span>
+                  <span className="shrink-0 text-lg font-black transition-transform group-open:rotate-45">
                     +
                   </span>
                 </div>
               </summary>
-              <p className="bg-white px-5 py-4 text-sm font-medium leading-relaxed text-neutral-800">
+              <p className="break-words bg-nb-surface px-5 py-4 text-sm font-medium leading-relaxed text-nb-muted">
                 {faq.a}
               </p>
             </details>

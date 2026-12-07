@@ -108,22 +108,29 @@ export default function PdfMergeTool() {
             {files.map((file, idx) => (
               <li
                 key={`${file.name}-${idx}`}
-                className="flex items-center justify-between gap-3 rounded-lg border-[3px] border-black bg-white px-4 py-2.5 text-sm shadow-[3px_3px_0_0_#000]"
+                className="flex items-center justify-between gap-3 border-[3px] border-nb-ink bg-nb-surface px-4 py-2.5 text-sm shadow-[3px_3px_0_0_var(--nb-ink)]"
               >
                 <div className="min-w-0 flex-1">
-                  <span className="mr-2 font-mono text-xs font-bold text-neutral-600">{idx + 1}.</span>
-                  <span className="truncate font-extrabold text-black">{file.name}</span>
-                  <span className="ml-2 text-xs font-semibold text-neutral-700">
+                  <span
+                    className="block truncate font-extrabold text-nb-ink"
+                    title={file.name}
+                  >
+                    <span className="mr-2 font-mono text-xs font-bold text-nb-muted">
+                      {idx + 1}.
+                    </span>
+                    {file.name}
+                  </span>
+                  <span className="text-xs font-semibold text-nb-muted">
                     ({formatBytes(file.size)})
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => moveFile(idx, -1)}
                     disabled={running || idx === 0}
                     aria-label={`Move ${file.name} up`}
-                    className="rounded-md border-2 border-black bg-white p-1.5 text-black hover:bg-nb-yellow disabled:opacity-30"
+                    className="border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-accent hover:text-black disabled:opacity-30"
                   >
                     <ArrowUp className="h-4 w-4" />
                   </button>
@@ -132,7 +139,7 @@ export default function PdfMergeTool() {
                     onClick={() => moveFile(idx, 1)}
                     disabled={running || idx === files.length - 1}
                     aria-label={`Move ${file.name} down`}
-                    className="rounded-md border-2 border-black bg-white p-1.5 text-black hover:bg-nb-yellow disabled:opacity-30"
+                    className="border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-accent hover:text-black disabled:opacity-30"
                   >
                     <ArrowDown className="h-4 w-4" />
                   </button>
@@ -141,7 +148,7 @@ export default function PdfMergeTool() {
                     onClick={() => removeFile(idx)}
                     disabled={running}
                     aria-label={`Remove ${file.name}`}
-                    className="rounded-md border-2 border-black bg-white p-1.5 text-black hover:bg-nb-red disabled:opacity-30"
+                    className="border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-invert-bg hover:text-nb-invert-ink disabled:opacity-30"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -188,7 +195,7 @@ export default function PdfMergeTool() {
           </div>
 
           {files.length === 1 && (
-            <p className="text-xs font-bold text-neutral-700">Add at least one more PDF file to merge.</p>
+            <p className="text-xs font-bold text-nb-muted">Add at least one more PDF file to merge.</p>
           )}
 
           {running && (

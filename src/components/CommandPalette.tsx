@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
 import { tools } from '@/tools/registry';
 import { ToolIcon } from '@/components/ToolIcon';
-import { categoryTileClass } from '@/lib/category-style';
 
 export function CommandPalette() {
   const router = useRouter();
@@ -103,8 +102,8 @@ export function CommandPalette() {
         className="nb-card w-full max-w-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b-[3px] border-black bg-white px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-black" />
+        <div className="flex items-center gap-3 border-b-[3px] border-nb-ink bg-nb-surface px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-nb-ink" />
           <input
             type="text"
             autoFocus
@@ -116,12 +115,12 @@ export function CommandPalette() {
             onKeyDown={handleInputKeyDown}
             placeholder="Search tools (e.g., compress, merge, zip)..."
             aria-label="Search tools input"
-            className="w-full bg-transparent text-sm font-semibold text-black placeholder-neutral-500 outline-none"
+            className="w-full bg-transparent text-sm font-semibold text-nb-ink placeholder-nb-muted outline-none"
           />
           <button
             type="button"
             onClick={closePalette}
-            className="rounded-md border-2 border-black bg-nb-bg p-1 text-black hover:bg-nb-yellow"
+            className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-black"
             aria-label="Close search"
           >
             <X className="h-4 w-4" />
@@ -130,7 +129,7 @@ export function CommandPalette() {
 
         <ul role="listbox" aria-label="Matching tools" className="max-h-80 space-y-1.5 overflow-y-auto p-2.5">
           {filtered.length === 0 ? (
-            <li className="px-3 py-6 text-center text-sm font-semibold text-neutral-700">
+            <li className="px-3 py-6 text-center text-sm font-semibold text-nb-muted">
               No tools match &ldquo;{query}&rdquo;.
             </li>
           ) : (
@@ -143,25 +142,29 @@ export function CommandPalette() {
                   aria-selected={isSelected}
                   onMouseEnter={() => setSelectedIndex(index)}
                   onClick={() => navigateTo(tool.slug)}
-                  className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${
+                  className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors ${
                     isSelected
-                      ? 'border-2 border-black bg-nb-yellow text-black'
-                      : 'border-2 border-transparent bg-white text-black hover:bg-nb-bg'
+                      ? 'border-2 border-nb-ink bg-nb-accent text-black'
+                      : 'border-2 border-transparent bg-nb-surface text-nb-ink hover:bg-nb-bg'
                   }`}
                 >
-                  <div
-                    className={`nb-tile h-9 w-9 shrink-0 ${categoryTileClass(tool.category)}`}
-                  >
+                  <div className="nb-tile h-9 w-9 shrink-0 bg-nb-surface text-nb-ink">
                     <ToolIcon name={tool.icon} className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-extrabold">{tool.name}</span>
-                      <span className="rounded border border-black bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-black">
+                      <span className="border border-nb-ink bg-nb-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-nb-ink">
                         {tool.category}
                       </span>
                     </div>
-                    <p className="truncate text-xs font-medium text-neutral-700">{tool.tagline}</p>
+                    <p
+                      className={`truncate text-xs font-medium ${
+                        isSelected ? 'text-black' : 'text-nb-muted'
+                      }`}
+                    >
+                      {tool.tagline}
+                    </p>
                   </div>
                 </li>
               );

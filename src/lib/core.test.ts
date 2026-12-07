@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import pkg from '../../package.json';
+import { APP_VERSION, RELEASE_NOTES } from '@/lib/release';
 import { tools, getTool } from '@/tools/registry';
 import { matchTools } from '@/lib/match-tools';
 import { setHandoff, consumeHandoff } from '@/lib/handoff-store';
@@ -77,5 +79,12 @@ describe('file-utils', () => {
     expect(checkSize({ size: 1024 }, imgTool)).toBe('ok');
     expect(checkSize({ size: 60 * 1024 * 1024 }, imgTool)).toBe('warn');
     expect(checkSize({ size: 120 * 1024 * 1024 }, imgTool)).toBe('block');
+  });
+});
+
+describe('release metadata', () => {
+  it('matches package.json version and provides release notes', () => {
+    expect(APP_VERSION).toBe(pkg.version);
+    expect(RELEASE_NOTES.length).toBeGreaterThanOrEqual(3);
   });
 });

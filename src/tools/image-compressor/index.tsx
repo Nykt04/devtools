@@ -81,12 +81,12 @@ export default function ImageCompressorTool() {
         originalFile={file ?? undefined}
         onReset={reset}
         preview={(url) => (
-          <div className="overflow-hidden rounded-lg border-[3px] border-black bg-nb-bg p-3">
+          <div className="overflow-hidden border-[3px] border-nb-ink bg-nb-bg p-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={url}
               alt={result.filename}
-              className="mx-auto max-h-72 rounded object-contain"
+              className="mx-auto max-h-72 object-contain"
             />
           </div>
         )}
@@ -106,24 +106,28 @@ export default function ImageCompressorTool() {
         />
       ) : (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-[3px] border-black bg-nb-bg px-4 py-3 text-sm">
-            <div>
-              <span className="font-extrabold text-black">{file.name}</span>{' '}
-              <span className="font-semibold text-neutral-700">({formatBytes(file.size)})</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-[3px] border-nb-ink bg-nb-bg px-4 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <span className="block truncate font-extrabold text-nb-ink" title={file.name}>
+                {file.name}
+              </span>
+              <span className="text-xs font-semibold text-nb-muted">
+                ({formatBytes(file.size)})
+              </span>
             </div>
             <button
               type="button"
               onClick={reset}
               disabled={running}
-              className="font-bold text-black underline decoration-2 underline-offset-2 hover:text-nb-indigo disabled:opacity-50"
+              className="shrink-0 font-bold text-nb-ink underline decoration-2 underline-offset-2 hover:text-nb-accent disabled:opacity-50"
             >
               Change file
             </button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className="space-y-1.5 text-sm">
-              <span className="block text-xs font-extrabold uppercase tracking-wide text-black">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <label className="min-w-0 space-y-1.5 text-sm">
+              <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                 Output format
               </span>
               <select
@@ -139,10 +143,10 @@ export default function ImageCompressorTool() {
               </select>
             </label>
 
-            <label className="space-y-1.5 text-sm">
-              <span className="flex items-center justify-between text-xs font-extrabold uppercase tracking-wide text-black">
+            <label className="min-w-0 space-y-1.5 text-sm">
+              <span className="flex items-center justify-between text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                 <span>Quality</span>
-                <span className="font-mono text-black">{quality}%</span>
+                <span className="font-mono text-nb-ink">{quality}%</span>
               </span>
               <input
                 type="range"
@@ -152,12 +156,12 @@ export default function ImageCompressorTool() {
                 value={quality}
                 onChange={(e) => setQuality(Number(e.target.value))}
                 disabled={running}
-                className="mt-2.5 w-full accent-black"
+                className="mt-2.5 w-full accent-nb-accent"
               />
             </label>
 
-            <label className="space-y-1.5 text-sm">
-              <span className="block text-xs font-extrabold uppercase tracking-wide text-black">
+            <label className="min-w-0 space-y-1.5 text-sm">
+              <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                 Max width (px, optional)
               </span>
               <input
@@ -167,7 +171,7 @@ export default function ImageCompressorTool() {
                 value={maxWidth}
                 onChange={(e) => setMaxWidth(e.target.value)}
                 disabled={running}
-                className="nb-input w-full placeholder-neutral-500"
+                className="nb-input w-full placeholder-nb-muted"
               />
             </label>
           </div>

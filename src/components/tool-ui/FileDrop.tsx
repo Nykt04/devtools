@@ -71,8 +71,8 @@ export function FileDrop({
           setDragging(false);
           handleSelected(e.dataTransfer.files);
         }}
-        className={`rounded-lg border-[3px] border-dashed border-black p-7 text-center transition-colors ${
-          dragging ? 'bg-nb-cyan' : 'bg-nb-bg'
+        className={`border-[3px] border-dashed border-nb-ink p-7 text-center transition-colors ${
+          dragging ? 'bg-nb-accent text-black' : 'bg-nb-bg'
         }`}
       >
         <input
@@ -87,16 +87,16 @@ export function FileDrop({
             e.target.value = '';
           }}
         />
-        <div className="nb-tile mx-auto mb-3 h-10 w-10 bg-nb-yellow text-black">
+        <div className="nb-tile mx-auto mb-3 h-10 w-10 bg-nb-accent text-black">
           <Upload className="h-5 w-5" />
         </div>
-        <p className="text-sm font-bold text-black">
+        <p className={`text-sm font-bold ${dragging ? 'text-black' : 'text-nb-ink'}`}>
           {label ??
             (allowMultiple
               ? 'Drag & drop files here, or click to browse'
               : 'Drag & drop a file here, or click to browse')}
         </p>
-        <p className="mt-1 text-xs font-medium text-neutral-700">
+        <p className={`mt-1 text-xs font-medium ${dragging ? 'text-black' : 'text-nb-muted'}`}>
           Recommended up to {tool.maxRecommendedMB.warn} MB (max {tool.maxRecommendedMB.block} MB)
         </p>
         <button
@@ -110,15 +110,15 @@ export function FileDrop({
 
       {sizeWarning && (
         <div className="nb-alert-warn flex items-start gap-2.5 px-4 py-3 text-xs font-bold">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-black" />
-          <span>{sizeWarning}</span>
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-nb-ink" />
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{sizeWarning}</span>
         </div>
       )}
 
       {sizeError && (
         <div className="nb-alert-error flex items-start gap-2.5 px-4 py-3 text-xs font-bold">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-black" />
-          <span>{sizeError}</span>
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-nb-accent" />
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{sizeError}</span>
         </div>
       )}
     </div>

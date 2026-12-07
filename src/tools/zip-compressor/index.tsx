@@ -41,8 +41,8 @@ function ExtractedFilesList({
 
   return (
     <div className="nb-card space-y-4 p-5">
-      <div className="flex items-center justify-between border-b-[2px] border-black pb-3">
-        <span className="text-sm font-extrabold text-black">
+      <div className="flex items-center justify-between border-b-[2px] border-nb-ink pb-3">
+        <span className="text-sm font-extrabold text-nb-ink">
           Extracted {entries.length} {entries.length === 1 ? 'file' : 'files'}
         </span>
         <button
@@ -56,17 +56,19 @@ function ExtractedFilesList({
       </div>
 
       {entries.length === 0 ? (
-        <p className="text-sm font-semibold text-neutral-700">This ZIP archive is empty.</p>
+        <p className="text-sm font-semibold text-nb-muted">This ZIP archive is empty.</p>
       ) : (
         <ul className="max-h-80 space-y-2.5 overflow-y-auto">
           {entries.map(({ file, url }, i) => (
             <li
               key={`${file.name}-${i}`}
-              className="flex items-center justify-between gap-3 rounded-lg border-[3px] border-black bg-nb-bg px-3.5 py-2 text-sm"
+              className="flex items-center justify-between gap-3 border-[3px] border-nb-ink bg-nb-bg px-3.5 py-2 text-sm"
             >
               <div className="min-w-0 flex-1">
-                <span className="block truncate font-extrabold text-black">{file.name}</span>
-                <span className="text-xs font-semibold text-neutral-700">
+                <span className="block truncate font-extrabold text-nb-ink" title={file.name}>
+                  {file.name}
+                </span>
+                <span className="text-xs font-semibold text-nb-muted">
                   {formatBytes(file.size)}
                 </span>
               </div>
@@ -229,11 +231,13 @@ export default function ZipCompressorTool() {
             {files.map((file, idx) => (
               <li
                 key={`${file.name}-${idx}`}
-                className="flex items-center justify-between gap-3 rounded-lg border-[3px] border-black bg-white px-4 py-2.5 text-sm shadow-[3px_3px_0_0_#000]"
+                className="flex items-center justify-between gap-3 border-[3px] border-nb-ink bg-nb-surface px-4 py-2.5 text-sm shadow-[3px_3px_0_0_var(--nb-ink)]"
               >
                 <div className="min-w-0 flex-1">
-                  <span className="truncate font-extrabold text-black">{file.name}</span>
-                  <span className="ml-2 text-xs font-semibold text-neutral-700">
+                  <span className="block truncate font-extrabold text-nb-ink" title={file.name}>
+                    {file.name}
+                  </span>
+                  <span className="text-xs font-semibold text-nb-muted">
                     ({formatBytes(file.size)})
                   </span>
                 </div>
@@ -242,7 +246,7 @@ export default function ZipCompressorTool() {
                   onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
                   disabled={running}
                   aria-label={`Remove ${file.name}`}
-                  className="rounded-md border-2 border-black bg-white p-1.5 text-black hover:bg-nb-red disabled:opacity-30"
+                  className="shrink-0 border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-invert-bg hover:text-nb-invert-ink disabled:opacity-30"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -252,7 +256,7 @@ export default function ZipCompressorTool() {
 
           {mode === 'create' && (
             <label className="block max-w-xs space-y-1.5 text-sm">
-              <span className="block text-xs font-extrabold uppercase tracking-wide text-black">
+              <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                 Compression level
               </span>
               <select

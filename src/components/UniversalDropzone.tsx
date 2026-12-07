@@ -8,7 +8,6 @@ import { setHandoff } from '@/lib/handoff-store';
 import { formatBytes } from '@/lib/file-utils';
 import type { ToolDef } from '@/tools/registry';
 import { ToolIcon } from '@/components/ToolIcon';
-import { categoryTileClass } from '@/lib/category-style';
 
 export function UniversalDropzone() {
   const router = useRouter();
@@ -49,7 +48,7 @@ export function UniversalDropzone() {
           handleFiles(e.dataTransfer.files);
         }}
         className={`nb-card relative border-dashed p-8 text-center transition-colors ${
-          dragging ? '!bg-nb-cyan' : '!bg-white'
+          dragging ? '!bg-nb-accent text-black' : '!bg-nb-surface'
         }`}
       >
         <input
@@ -63,14 +62,14 @@ export function UniversalDropzone() {
           }}
         />
 
-        <div className="nb-tile mx-auto mb-3.5 h-12 w-12 bg-nb-yellow text-black">
+        <div className="nb-tile mx-auto mb-3.5 h-12 w-12 bg-nb-accent text-black">
           <Upload className="h-6 w-6" />
         </div>
 
-        <h2 className="text-xl font-extrabold text-black">
+        <h2 className={`text-xl font-extrabold ${dragging ? 'text-black' : 'text-nb-ink'}`}>
           Drop any file to see matching tools
         </h2>
-        <p className="mt-1.5 text-sm font-medium text-neutral-700">
+        <p className={`mt-1.5 text-sm font-medium ${dragging ? 'text-black' : 'text-nb-muted'}`}>
           Images, videos, PDFs, or any files to archive — processed 100% locally in your browser.
         </p>
 
@@ -96,41 +95,46 @@ export function UniversalDropzone() {
       </div>
 
       {droppedFiles.length > 0 && (
-        <div className="nb-card mt-5 p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-[2px] border-black pb-3">
-            <div className="text-sm text-black">
-              <span className="font-extrabold">
+        <div className="nb-card mt-5 min-w-0 p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-[2px] border-nb-ink pb-3">
+            <div className="min-w-0 flex-1 text-sm text-nb-ink">
+              <span
+                className="block truncate font-extrabold"
+                title={
+                  droppedFiles.length === 1
+                    ? droppedFiles[0].name
+                    : `${droppedFiles.length} files selected`
+                }
+              >
                 {droppedFiles.length === 1
                   ? droppedFiles[0].name
                   : `${droppedFiles.length} files selected`}
-              </span>{' '}
-              <span className="font-semibold text-neutral-700">
+              </span>
+              <span className="text-xs font-semibold text-nb-muted">
                 ({formatBytes(droppedFiles.reduce((acc, f) => acc + f.size, 0))})
               </span>
             </div>
-            <span className="nb-badge bg-nb-green">
+            <span className="nb-tag shrink-0 !bg-nb-invert-bg font-mono !text-nb-invert-ink">
               {suggestions.length} matching {suggestions.length === 1 ? 'tool' : 'tools'}
             </span>
           </div>
 
-          <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             {suggestions.map((tool) => (
               <button
                 key={tool.slug}
                 type="button"
                 onClick={() => handleSelectTool(tool.slug)}
-                className="nb-card nb-card-hover group flex items-center gap-3 p-3.5 text-left"
+                className="nb-card nb-card-hover group flex w-full min-w-0 items-center gap-3 overflow-hidden p-3.5 text-left"
               >
-                <div
-                  className={`nb-tile h-10 w-10 shrink-0 ${categoryTileClass(tool.category)}`}
-                >
+                <div className="nb-tile h-10 w-10 shrink-0 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-black">
                   <ToolIcon name={tool.icon} className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="font-extrabold text-black">{tool.name}</div>
-                  <p className="truncate text-xs font-medium text-neutral-700">{tool.tagline}</p>
+                  <div className="truncate font-extrabold text-nb-ink">{tool.name}</div>
+                  <p className="truncate text-xs font-medium text-nb-muted">{tool.tagline}</p>
                 </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-black transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="h-4 w-4 shrink-0 text-nb-ink transition-transform group-hover:translate-x-0.5" />
               </button>
             ))}
           </div>
