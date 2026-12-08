@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import mammoth from 'mammoth';
 import { expect, test } from '@playwright/test';
-import { Document, Packer, Paragraph, TextRun } from 'docx';
+import { Document, Packer, PageBreak, Paragraph, TextRun } from 'docx';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { tools } from '../src/tools/registry';
 
@@ -280,6 +280,113 @@ test('file converter converts Word (.docx) to 1:1 PDF even with dark mode enable
   expect(dlPath).not.toBeNull();
   const outPdf = await PDFDocument.load(fs.readFileSync(dlPath!));
   expect(outPdf.getPageCount()).toBeGreaterThanOrEqual(1);
+});
+
+test('file converter paginates flowing multi-page Word (.docx) without PageBreak to 1:1 PDF', async ({
+  page,
+}) => {
+  const paragraphs = Array.from({ length: 90 }, (_, idx) =>
+    new Paragraph({
+      children: [
+        new TextRun({
+          text: `Paragraph ${idx + 1}: Flowing content that should paginate cleanly across multiple PDF pages without explicit page breaks.`,
+        }),
+      ],
+    }),
+  );
+  const docxDoc = new Document({ sections: [{ children: paragraphs }] });
+  const docxBuf = Buffer.from(await Packer.toArrayBuffer(docxDoc));
+
+  await page.goto('/tools/file-converter');
+  const fileInput = page.locator('input[type="file"]').first();
+  await fileInput.setInputFiles({
+    name: 'flowing.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: docxBuf,
+  });
+
+  await expect(page.getByRole('button', { name: /1:1 Exact Layout/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: /Convert to PDF/i }).click();
+
+  const downloadLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(downloadLink).toBeVisible({ timeout: 20000 });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    downloadLink.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('flowing.pdf');
+  expect(await download.failure()).toBeNull();
+
+  const dlPath = await download.path();
+  expect(dlPath).not.toBeNull();
+  const outPdf = await PDFDocument.load(fs.readFileSync(dlPath!));
+  expect(outPdf.getPageCount()).toBeGreaterThanOrEqual(2);
+  for (const pdfPage of outPdf.getPages()) {
+    const { width, height } = pdfPage.getSize();
+    expect(width).toBeGreaterThan(400);
+    expect(height).toBeLessThanOrEqual(950);
+    expect(height / width).toBeLessThanOrEqual(1.8);
+  }
+});
+
+test('file converter converts Word (.docx) with explicit PageBreak to multi-page 1:1 PDF', async ({
+  page,
+}) => {
+  const docxDoc = new Document({
+    sections: [
+      {
+        children: [
+          new Paragraph({
+            children: [new TextRun({ text: 'First page section content', bold: true })],
+          }),
+          new Paragraph({ children: [new PageBreak()] }),
+          new Paragraph({
+            children: [new TextRun({ text: 'Second page section content', bold: true })],
+          }),
+        ],
+      },
+    ],
+  });
+  const docxBuf = Buffer.from(await Packer.toArrayBuffer(docxDoc));
+
+  await page.goto('/tools/file-converter');
+  const fileInput = page.locator('input[type="file"]').first();
+  await fileInput.setInputFiles({
+    name: 'explicit-break.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: docxBuf,
+  });
+
+  await expect(page.getByRole('button', { name: /1:1 Exact Layout/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: /Convert to PDF/i }).click();
+
+  const downloadLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(downloadLink).toBeVisible({ timeout: 20000 });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    downloadLink.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('explicit-break.pdf');
+  expect(await download.failure()).toBeNull();
+
+  const dlPath = await download.path();
+  expect(dlPath).not.toBeNull();
+  const outPdf = await PDFDocument.load(fs.readFileSync(dlPath!));
+  expect(outPdf.getPageCount()).toBe(2);
+  for (const pdfPage of outPdf.getPages()) {
+    const { width, height } = pdfPage.getSize();
+    expect(width).toBeGreaterThan(400);
+    expect(height).toBeLessThanOrEqual(950);
+    expect(height / width).toBeLessThanOrEqual(1.8);
+  }
 });
 
 test('Install App button opens and closes the PWA install guide dialog', async ({ page }) => {

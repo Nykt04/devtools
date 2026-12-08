@@ -276,6 +276,66 @@ ${pageTags.join('\n')}
 </html>`;
 }
 
+export interface DocxPageMetrics {
+  pageW: number;
+  actualPageH: number;
+  nominalPageH: number;
+  marginTopPt: number;
+  marginBottomPt: number;
+  needsSlicing: boolean;
+}
+
+const A4_ASPECT_RATIO = 841.89 / 595.28;
+const PX_TO_PT = 72 / 96;
+
+/** Compute nominal vs actual page geometry and safe vertical margins for DOCX pagination. */
+export function computeDocxPageMetrics(input: {
+  cssWidthPx: number;
+  cssHeightPx: number;
+  minHeightPx?: number;
+  paddingTopPx?: number;
+  paddingBottomPx?: number;
+}): DocxPageMetrics {
+  const safeCssW =
+    Number.isFinite(input.cssWidthPx) && input.cssWidthPx > 0 ? input.cssWidthPx : 794;
+  const safeCssH =
+    Number.isFinite(input.cssHeightPx) && input.cssHeightPx > 0 ? input.cssHeightPx : 1123;
+  const pageW = Math.max(72, safeCssW * PX_TO_PT);
+  const actualPageH = Math.max(72, safeCssH * PX_TO_PT);
+
+  const hasMinHeight =
+    input.minHeightPx !== undefined &&
+    Number.isFinite(input.minHeightPx) &&
+    input.minHeightPx > 0;
+  const nominalPageH = hasMinHeight
+    ? Math.max(72, input.minHeightPx! * PX_TO_PT)
+    : pageW * A4_ASPECT_RATIO;
+
+  const rawTopPt =
+    input.paddingTopPx !== undefined && Number.isFinite(input.paddingTopPx)
+      ? Math.max(0, input.paddingTopPx * PX_TO_PT)
+      : 0;
+  const rawBottomPt =
+    input.paddingBottomPx !== undefined && Number.isFinite(input.paddingBottomPx)
+      ? Math.max(0, input.paddingBottomPx * PX_TO_PT)
+      : 0;
+
+  // Clamp vertical margins so sliced pages always keep a positive content region
+  const minContentH = Math.max(36, nominalPageH * 0.25);
+  const maxMarginTotal = Math.max(0, nominalPageH - minContentH);
+  const rawTotal = rawTopPt + rawBottomPt;
+  const scale = rawTotal > maxMarginTotal && rawTotal > 0 ? maxMarginTotal / rawTotal : 1;
+
+  return {
+    pageW,
+    actualPageH,
+    nominalPageH,
+    marginTopPt: rawTopPt * scale,
+    marginBottomPt: rawBottomPt * scale,
+    needsSlicing: actualPageH > nominalPageH + 4,
+  };
+}
+
 export async function docxBufferToExactPdf(
   buffer: ArrayBuffer,
   options: { signal?: AbortSignal; onProgress?: ProgressCallback } = {},
@@ -303,6 +363,7 @@ export async function docxBufferToExactPdf(
       inWrapper: false,
       ignoreWidth: false,
       ignoreHeight: false,
+      ignoreLastRenderedPageBreak: false,
       breakPages: true,
       useBase64URL: true,
       renderHeaders: true,
@@ -317,6 +378,9 @@ export async function docxBufferToExactPdf(
     const sectionNodes = Array.from(
       bodyContainer.querySelectorAll<HTMLElement>('section.docx'),
     );
+    if (sectionNodes.length === 0) {
+      bodyContainer.style.width = '794px';
+    }
     const pageEls: HTMLElement[] =
       sectionNodes.length > 0 ? sectionNodes : [bodyContainer];
 
@@ -324,23 +388,50 @@ export async function docxBufferToExactPdf(
     for (let i = 0; i < pageEls.length; i++) {
       throwIfAborted(signal);
       const el = pageEls[i];
-      const rect = el.getBoundingClientRect();
+      let rect = el.getBoundingClientRect();
+      if (rect.width <= 0) {
+        el.style.width = '794px';
+        rect = el.getBoundingClientRect();
+      }
+      const computed = getComputedStyle(el);
       const captured = await domToCanvas(el, {
         scale: 2,
         backgroundColor: '#ffffff',
       });
       throwIfAborted(signal);
 
-      const jpegBytes = await canvasToJpegBytes(captured, 0.92);
-      const embedded = await pdfDoc.embedJpg(jpegBytes);
+      const metrics = computeDocxPageMetrics({
+        cssWidthPx: rect.width > 0 ? rect.width : captured.width / 2,
+        cssHeightPx: rect.height > 0 ? rect.height : captured.height / 2,
+        minHeightPx: parseFloat(computed.minHeight),
+        paddingTopPx: parseFloat(computed.paddingTop),
+        paddingBottomPx: parseFloat(computed.paddingBottom),
+      });
 
-      const cssW = rect.width > 0 ? rect.width : captured.width / 2;
-      const cssH = rect.height > 0 ? rect.height : captured.height / 2;
-      const pageW = Math.max(72, (cssW * 72) / 96);
-      const pageH = Math.max(72, (cssH * 72) / 96);
+      if (!metrics.needsSlicing) {
+        const jpegBytes = await canvasToJpegBytes(captured, 0.92);
+        const embedded = await pdfDoc.embedJpg(jpegBytes);
+        const page = pdfDoc.addPage([metrics.pageW, metrics.actualPageH]);
+        page.drawImage(embedded, {
+          x: 0,
+          y: 0,
+          width: metrics.pageW,
+          height: metrics.actualPageH,
+        });
+      } else {
+        await appendSlicedCanvasPages(pdfDoc, captured, {
+          pageWidthPt: metrics.pageW,
+          pageHeightPt: metrics.nominalPageH,
+          firstPageTopMarginPt: 0,
+          pageTopMarginPt: metrics.marginTopPt,
+          pageBottomMarginPt: metrics.marginBottomPt,
+          signal,
+          onSliceProgress: (fraction) => {
+            onProgress?.(0.4 + ((i + fraction) / pageEls.length) * 0.55, 'process');
+          },
+        });
+      }
 
-      const page = pdfDoc.addPage([pageW, pageH]);
-      page.drawImage(embedded, { x: 0, y: 0, width: pageW, height: pageH });
       onProgress?.(0.4 + ((i + 1) / pageEls.length) * 0.55, 'process');
     }
 
@@ -387,9 +478,10 @@ function findCleanBreakY(
   nominalY: number,
   minY: number,
 ): number {
-  const scanLimit = Math.min(180, nominalY - minY);
+  const scanLimit = Math.min(180, Math.max(0, nominalY - minY));
   for (let offset = 0; offset <= scanLimit; offset++) {
     const y = nominalY - offset;
+    if (y < 0) break;
     const row = ctx.getImageData(0, y, width, 1).data;
     let allWhite = true;
     for (let x = 0; x < row.length; x += 4) {
@@ -401,6 +493,121 @@ function findCleanBreakY(
     if (allWhite) return y;
   }
   return nominalY;
+}
+
+function isCanvasRegionWhite(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  startY: number,
+  endY: number,
+): boolean {
+  const height = endY - startY;
+  if (height <= 0 || width <= 0) return true;
+  const data = ctx.getImageData(0, startY, width, height).data;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] < 248 || data[i + 1] < 248 || data[i + 2] < 248) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Slice a tall rendered canvas into fixed-size PDF pages without splitting text lines. */
+async function appendSlicedCanvasPages(
+  pdfDoc: PDFDocument,
+  fullCanvas: HTMLCanvasElement,
+  options: {
+    pageWidthPt: number;
+    pageHeightPt: number;
+    firstPageTopMarginPt?: number;
+    pageTopMarginPt?: number;
+    pageBottomMarginPt?: number;
+    signal?: AbortSignal;
+    onSliceProgress?: (fraction: number) => void;
+  },
+): Promise<void> {
+  const {
+    pageWidthPt,
+    pageHeightPt,
+    firstPageTopMarginPt = 0,
+    pageTopMarginPt = 0,
+    pageBottomMarginPt = 0,
+    signal,
+    onSliceProgress,
+  } = options;
+
+  const fullCtx = fullCanvas.getContext('2d');
+  const totalW = fullCanvas.width;
+  const totalH = fullCanvas.height;
+
+  const sliceCanvas = document.createElement('canvas');
+  sliceCanvas.width = totalW;
+  const sliceCtx = sliceCanvas.getContext('2d');
+  if (!sliceCtx) {
+    throw new Error('Could not initialize slice 2D canvas context.');
+  }
+
+  const trailingBlankMaxPx =
+    pageBottomMarginPt > 0
+      ? Math.ceil(totalW * (pageBottomMarginPt / pageWidthPt)) + 8
+      : 0;
+
+  let offsetY = 0;
+  let pageIndex = 0;
+
+  while (offsetY < totalH) {
+    throwIfAborted(signal);
+
+    // Avoid emitting a blank trailing page caused only by bottom padding
+    if (
+      pageIndex > 0 &&
+      trailingBlankMaxPx > 0 &&
+      totalH - offsetY <= trailingBlankMaxPx &&
+      fullCtx &&
+      isCanvasRegionWhite(fullCtx, totalW, offsetY, totalH)
+    ) {
+      break;
+    }
+
+    const topMarginPt = pageIndex === 0 ? firstPageTopMarginPt : pageTopMarginPt;
+    const contentHeightPt = Math.max(36, pageHeightPt - topMarginPt - pageBottomMarginPt);
+    const nominalSliceH = Math.max(
+      2,
+      Math.floor(totalW * (contentHeightPt / pageWidthPt)),
+    );
+
+    let endY = Math.min(totalH, offsetY + nominalSliceH);
+    if (endY < totalH && fullCtx) {
+      endY = findCleanBreakY(
+        fullCtx,
+        totalW,
+        endY,
+        offsetY + Math.floor(nominalSliceH * 0.5),
+      );
+    }
+    const sliceH = Math.max(1, endY - offsetY);
+
+    sliceCanvas.height = sliceH;
+    sliceCtx.fillStyle = '#ffffff';
+    sliceCtx.fillRect(0, 0, totalW, sliceH);
+    sliceCtx.drawImage(fullCanvas, 0, offsetY, totalW, sliceH, 0, 0, totalW, sliceH);
+
+    const jpegBytes = await canvasToJpegBytes(sliceCanvas, 0.92);
+    const embedded = await pdfDoc.embedJpg(jpegBytes);
+    const drawnHeightPt = pageWidthPt * (sliceH / totalW);
+
+    const page = pdfDoc.addPage([pageWidthPt, pageHeightPt]);
+    page.drawImage(embedded, {
+      x: 0,
+      y: pageHeightPt - topMarginPt - drawnHeightPt,
+      width: pageWidthPt,
+      height: drawnHeightPt,
+    });
+
+    offsetY = endY;
+    pageIndex++;
+    onSliceProgress?.(Math.min(1, offsetY / totalH));
+  }
 }
 
 export async function htmlStringToExactPdf(
@@ -449,49 +656,15 @@ export async function htmlStringToExactPdf(
     });
     throwIfAborted(signal);
 
-    const fullCtx = fullCanvas.getContext('2d');
-    const totalW = fullCanvas.width;
-    const totalH = fullCanvas.height;
-    const nominalSliceH = Math.max(100, Math.floor(totalW * (pageHeightPt / pageWidthPt)));
-
-    const sliceCanvas = document.createElement('canvas');
-    sliceCanvas.width = totalW;
-    const sliceCtx = sliceCanvas.getContext('2d');
-    if (!sliceCtx) {
-      throw new Error('Could not initialize slice 2D canvas context.');
-    }
-
     const pdfDoc = await PDFDocument.create();
-    let offsetY = 0;
-
-    while (offsetY < totalH) {
-      throwIfAborted(signal);
-      let endY = Math.min(totalH, offsetY + nominalSliceH);
-      if (endY < totalH && fullCtx) {
-        endY = findCleanBreakY(fullCtx, totalW, endY, offsetY + Math.floor(nominalSliceH * 0.5));
-      }
-      const sliceH = Math.max(1, endY - offsetY);
-
-      sliceCanvas.height = sliceH;
-      sliceCtx.fillStyle = '#ffffff';
-      sliceCtx.fillRect(0, 0, totalW, sliceH);
-      sliceCtx.drawImage(fullCanvas, 0, offsetY, totalW, sliceH, 0, 0, totalW, sliceH);
-
-      const jpegBytes = await canvasToJpegBytes(sliceCanvas, 0.92);
-      const embedded = await pdfDoc.embedJpg(jpegBytes);
-      const drawnHeightPt = pageWidthPt * (sliceH / totalW);
-
-      const page = pdfDoc.addPage([pageWidthPt, pageHeightPt]);
-      page.drawImage(embedded, {
-        x: 0,
-        y: pageHeightPt - drawnHeightPt,
-        width: pageWidthPt,
-        height: drawnHeightPt,
-      });
-
-      offsetY = endY;
-      onProgress?.(0.45 + Math.min(1, offsetY / totalH) * 0.5, 'process');
-    }
+    await appendSlicedCanvasPages(pdfDoc, fullCanvas, {
+      pageWidthPt,
+      pageHeightPt,
+      signal,
+      onSliceProgress: (fraction) => {
+        onProgress?.(0.45 + fraction * 0.5, 'process');
+      },
+    });
 
     throwIfAborted(signal);
     const outBytes = await pdfDoc.save();

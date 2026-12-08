@@ -7,6 +7,7 @@ import { convertFile, detectFormat, getTargetFormats } from './index';
 import { blocksToDocx, htmlToBlocks, sanitizeForWinAnsi } from './blocks';
 import { pdfToBlocks } from './pdf-reader';
 import { writeXlsxBytes } from './tabular';
+import { computeDocxPageMetrics } from './visual-render';
 
 function makeFile(content: string | Uint8Array, name: string, type = ''): File {
   if (typeof content === 'string') {
@@ -293,5 +294,49 @@ describe('Markdown, HTML, and TXT conversions', () => {
     const pdfRes = await convertFile(txtFile, { target: 'pdf' });
     const pdfDoc = await PDFDocument.load(await pdfRes.blob.arrayBuffer());
     expect(pdfDoc.getPageCount()).toBe(1);
+  });
+
+  it('computes DOCX pagination metrics, A4 fallback, and clamps extreme margins', () => {
+    const single = computeDocxPageMetrics({
+      cssWidthPx: 816,
+      cssHeightPx: 1058,
+      minHeightPx: 1056,
+      paddingTopPx: 96,
+      paddingBottomPx: 96,
+    });
+    expect(single.pageW).toBeCloseTo(612, 2);
+    expect(single.nominalPageH).toBeCloseTo(792, 2);
+    expect(single.needsSlicing).toBe(false);
+    expect(single.marginTopPt).toBeCloseTo(72, 2);
+    expect(single.marginBottomPt).toBeCloseTo(72, 2);
+
+    const flowing = computeDocxPageMetrics({
+      cssWidthPx: 816,
+      cssHeightPx: 2200,
+      minHeightPx: 1056,
+      paddingTopPx: 96,
+      paddingBottomPx: 96,
+    });
+    expect(flowing.needsSlicing).toBe(true);
+    expect(flowing.actualPageH).toBeCloseTo(1650, 2);
+
+    const noMinHeight = computeDocxPageMetrics({
+      cssWidthPx: 794,
+      cssHeightPx: 2400,
+      minHeightPx: Number.NaN,
+    });
+    expect(noMinHeight.nominalPageH).toBeCloseTo(noMinHeight.pageW * (841.89 / 595.28), 2);
+    expect(noMinHeight.needsSlicing).toBe(true);
+
+    const extremeMargins = computeDocxPageMetrics({
+      cssWidthPx: 816,
+      cssHeightPx: 2200,
+      minHeightPx: 1056,
+      paddingTopPx: 800,
+      paddingBottomPx: 800,
+    });
+    const remainingContent =
+      extremeMargins.nominalPageH - extremeMargins.marginTopPt - extremeMargins.marginBottomPt;
+    expect(remainingContent).toBeGreaterThan(0);
   });
 });
