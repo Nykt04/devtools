@@ -242,6 +242,8 @@ export const tools: ToolDef[] = [
       'convert',
       'file converter',
       'pdf to word',
+      'pdf to excel',
+      'pdf to xlsx',
       'word to pdf',
       'docx',
       'excel',
@@ -276,7 +278,7 @@ export const tools: ToolDef[] = [
         },
         {
           q: 'Which document and spreadsheet conversions are supported?',
-          a: 'Convert PDF ↔ Word (.docx), PDF → TXT/Markdown/HTML/PNG/JPEG/WebP, Word (.docx) → PDF/HTML/Markdown/TXT, Excel (.xlsx) ↔ CSV/TSV/JSON/YAML/HTML/Markdown/PDF/Word, and Markdown/HTML/TXT ↔ PDF/Word.',
+          a: 'Convert PDF ↔ Word (.docx), PDF → Excel (.xlsx)/TXT/Markdown/HTML/PNG/JPEG/WebP, Word (.docx) → PDF/HTML/Markdown/TXT, Excel (.xlsx) ↔ CSV/TSV/JSON/YAML/HTML/Markdown/PDF/Word, and Markdown/HTML/TXT ↔ PDF/Word.',
         },
         {
           q: 'Why are legacy .doc or .xls files not accepted?',

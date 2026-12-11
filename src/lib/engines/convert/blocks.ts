@@ -23,6 +23,7 @@ export type InlineRun = {
   bold?: boolean;
   italic?: boolean;
   code?: boolean;
+  colorHex?: string;
 };
 
 export type DocBlock =

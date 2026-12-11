@@ -17,7 +17,7 @@ export async function loadPdfJs() {
   return pdfjs;
 }
 
-export type DocFontFamily = 'Times New Roman' | 'Courier New' | 'Calibri';
+export type DocFontFamily = string;
 
 export interface PositionedSpan {
   text: string;
@@ -28,6 +28,7 @@ export interface PositionedSpan {
   bold: boolean;
   italic: boolean;
   fontFamily: DocFontFamily;
+  colorHex?: string;
 }
 
 export interface LineCell {
@@ -50,34 +51,65 @@ export interface TextLine {
   fontFamily: DocFontFamily;
 }
 
-function appendRun(runs: InlineRun[], text: string, bold: boolean, italic: boolean): void {
+function appendRun(
+  runs: InlineRun[],
+  text: string,
+  bold: boolean,
+  italic: boolean,
+  colorHex?: string,
+): void {
   if (!text) return;
   const prev = runs[runs.length - 1];
-  if (prev && !!prev.bold === bold && !!prev.italic === italic) {
+  if (
+    prev &&
+    !!prev.bold === bold &&
+    !!prev.italic === italic &&
+    (prev.colorHex ?? undefined) === (colorHex ?? undefined)
+  ) {
     prev.text += text;
   } else {
     runs.push({
       text,
       ...(bold ? { bold: true } : {}),
       ...(italic ? { italic: true } : {}),
+      ...(colorHex ? { colorHex } : {}),
     });
   }
 }
+
+const FONT_FAMILY_MAP: ReadonlyArray<readonly [RegExp, string]> = [
+  [/arial/i, 'Arial'],
+  [/helvetica/i, 'Helvetica'],
+  [/times/i, 'Times New Roman'],
+  [/georgia/i, 'Georgia'],
+  [/garamond/i, 'Garamond'],
+  [/cambria/i, 'Cambria'],
+  [/calibri/i, 'Calibri'],
+  [/verdana/i, 'Verdana'],
+  [/tahoma/i, 'Tahoma'],
+  [/trebuchet/i, 'Trebuchet MS'],
+  [/consolas/i, 'Consolas'],
+  [/courier|mono|menlo/i, 'Courier New'],
+];
 
 export function detectFontStyle(
   fontName: string | undefined,
   styles: Record<string, { fontFamily?: string }> | undefined,
 ): { bold: boolean; italic: boolean; fontFamily: DocFontFamily } {
   const familyStr = fontName && styles?.[fontName]?.fontFamily ? styles[fontName].fontFamily : '';
-  const raw = `${fontName ?? ''} ${familyStr}`;
-  let fontFamily: DocFontFamily = 'Calibri';
-  if (/mono|courier|consolas|menlo/i.test(raw)) {
-    fontFamily = 'Courier New';
-  } else if (/serif|times|georgia|garamond|cambria/i.test(raw) && !/sans/i.test(raw)) {
+  const strippedFont = (fontName ?? '').replace(/^[A-Z]{6}\+/, '');
+  const raw = `${strippedFont} ${familyStr}`;
+
+  let fontFamily = 'Calibri';
+  const matched = FONT_FAMILY_MAP.find(([pattern]) => pattern.test(raw));
+  if (matched) {
+    fontFamily = matched[1];
+  } else if (/serif/i.test(raw) && !/sans/i.test(raw)) {
     fontFamily = 'Times New Roman';
   }
+
   return {
-    bold: /bold|black|heavy|demi|semibold/i.test(raw),
+    bold: /bold|black|heavy|demi|semibold|medi/i.test(raw),
     italic: /italic|oblique/i.test(raw),
     fontFamily,
   };
@@ -167,7 +199,13 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
           height: span.height,
           fontFamily: span.fontFamily,
         };
-        appendRun(currentCell.runs, trimmedSpan.trimStart(), span.bold, span.italic);
+        appendRun(
+          currentCell.runs,
+          trimmedSpan.trimStart(),
+          span.bold,
+          span.italic,
+          span.colorHex,
+        );
         continue;
       }
 
@@ -183,7 +221,13 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
           height: span.height,
           fontFamily: span.fontFamily,
         };
-        appendRun(currentCell.runs, trimmedSpan.trimStart(), span.bold, span.italic);
+        appendRun(
+          currentCell.runs,
+          trimmedSpan.trimStart(),
+          span.bold,
+          span.italic,
+          span.colorHex,
+        );
       } else {
         const needsSpace =
           currentCell.text.length > 0 &&
@@ -192,7 +236,7 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
           gap > span.height * 0.25;
         const piece = (needsSpace ? ' ' : '') + trimmedSpan;
         currentCell.text += piece;
-        appendRun(currentCell.runs, piece, span.bold, span.italic);
+        appendRun(currentCell.runs, piece, span.bold, span.italic, span.colorHex);
         currentCell.endX = Math.max(currentCell.endX, span.x + span.width);
         currentCell.height = Math.max(currentCell.height, span.height);
       }
@@ -209,7 +253,7 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
     for (let i = 0; i < cells.length; i++) {
       if (i > 0) appendRun(fullRuns, ' ', false, false);
       for (const r of cells[i].runs) {
-        appendRun(fullRuns, r.text, !!r.bold, !!r.italic);
+        appendRun(fullRuns, r.text, !!r.bold, !!r.italic, r.colorHex);
       }
     }
     const text = cells.map((c) => c.text).join(' ').replace(/\s+/g, ' ').trim();
@@ -421,7 +465,7 @@ export async function pdfToBlocks(
             }
 
             for (const r of line.runs) {
-              appendRun(paragraphRuns, r.text, !!r.bold, !!r.italic);
+              appendRun(paragraphRuns, r.text, !!r.bold, !!r.italic, r.colorHex);
             }
             i += 1;
           }

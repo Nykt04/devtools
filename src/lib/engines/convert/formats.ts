@@ -249,7 +249,7 @@ export const FORMAT_INFO: Record<FileFormat, FormatInfo> = {
 };
 
 export const TARGET_FORMATS: Record<FileFormat, FileFormat[]> = {
-  pdf: ['docx', 'txt', 'md', 'html', 'png', 'jpg', 'webp'],
+  pdf: ['docx', 'xlsx', 'txt', 'md', 'html', 'png', 'jpg', 'webp'],
   docx: ['pdf', 'html', 'md', 'txt'],
   xlsx: ['csv', 'tsv', 'json', 'yaml', 'html', 'md', 'pdf', 'docx', 'txt'],
   csv: ['xlsx', 'json', 'tsv', 'yaml', 'html', 'md', 'pdf', 'docx'],

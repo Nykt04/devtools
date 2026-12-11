@@ -54,7 +54,7 @@ export function defaultFidelityFor(
   source: FileFormat,
   target: FileFormat,
 ): ConversionFidelity {
-  if (source === 'pdf' && target === 'docx') return 'editable';
+  if (source === 'pdf' && (target === 'docx' || target === 'xlsx')) return 'editable';
   return 'exact';
 }
 
@@ -163,6 +163,12 @@ async function convertPdfSource(
 
   const buffer = await file.arrayBuffer();
   throwIfAborted(signal);
+
+  if (target === 'xlsx') {
+    const { pdfToEditableXlsx } = await import('./pdf-layout-xlsx');
+    const bytes = await pdfToEditableXlsx(buffer, { ocr, signal, onProgress });
+    return makeBlobResult(file, 'pdf', 'xlsx', bytes, 'PDF → XLSX (Editable)');
+  }
 
   if (target === 'docx') {
     if (fidelity === 'exact' && typeof document !== 'undefined') {

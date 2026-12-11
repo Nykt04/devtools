@@ -28,7 +28,7 @@ const SUPPORTED_GROUPS = [
   },
   {
     title: 'Spreadsheets & Data',
-    summary: 'Excel (.xlsx) ↔ CSV, TSV, JSON, YAML, PDF, Word',
+    summary: 'PDF → Excel (.xlsx), Excel (.xlsx) ↔ CSV, TSV, JSON, YAML, PDF, Word',
   },
   {
     title: 'Images',
@@ -82,6 +82,9 @@ function getContextualNotice(
   }
   if (source === 'pdf' && (target === 'png' || target === 'jpg' || target === 'webp')) {
     return 'Single-page PDFs download directly as an image; multi-page PDFs export as a ZIP archive containing every page.';
+  }
+  if (source === 'pdf' && target === 'xlsx') {
+    return 'Extracts PDF tables into an editable Excel workbook with merged cells, borders, cell shading, and typed numbers, currencies, percentages, and dates. Scanned pages use local browser OCR automatically.';
   }
   if (source === 'pdf' && target === 'docx') {
     return fidelity === 'editable'
@@ -271,6 +274,7 @@ export default function FileConverterTool() {
     sourceFormat === 'pdf' &&
     (activeTarget === 'txt' ||
       activeTarget === 'md' ||
+      activeTarget === 'xlsx' ||
       ((activeTarget === 'docx' || activeTarget === 'html') &&
         effectiveFidelity === 'editable'));
   const notice =
