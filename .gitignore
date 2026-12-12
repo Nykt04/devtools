@@ -45,3 +45,6 @@ next-env.d.ts
 # pwa service worker artifacts
 public/sw*.js
 public/swe-worker*.js
+
+# copied pdfjs font assets
+/public/pdfjs

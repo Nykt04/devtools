@@ -1,4 +1,13 @@
-import type { PositionedSpan } from './pdf-reader';
+import UPNG from 'upng-js';
+import type { PdfPointNormalizer, PositionedSpan } from './pdf-reader';
+
+export interface PdfHyperlinkRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  url: string;
+}
 
 export interface PdfLineSegment {
   orientation: 'h' | 'v';
@@ -335,6 +344,7 @@ export async function extractPageGeometry(
   ops: PdfOpsTable,
   pageW: number,
   pageH: number,
+  normalizer?: PdfPointNormalizer,
 ): Promise<PdfPageGeometry> {
   const opList = await page.getOperatorList().catch(() => null);
   if (!opList) {
@@ -458,14 +468,22 @@ export async function extractPageGeometry(
         lineY += leading;
       }
       if (state.fillHex) {
-        const pt = applyMatrix(state.ctm, textMatrix[0] * lineX + textMatrix[2] * lineY + textMatrix[4], textMatrix[1] * lineX + textMatrix[3] * lineY + textMatrix[5]);
+        const rawPt = applyMatrix(state.ctm, textMatrix[0] * lineX + textMatrix[2] * lineY + textMatrix[4], textMatrix[1] * lineX + textMatrix[3] * lineY + textMatrix[5]);
+        const pt = normalizer ? normalizer(rawPt.x, rawPt.y) : rawPt;
         textColors.push({ x: pt.x, y: pt.y, colorHex: state.fillHex });
       }
     } else if (fn === ops.constructPath) {
       const paintOp = Number(args[0]);
       const rawArr = Array.isArray(args[1]) ? args[1][0] : null;
       if (!rawArr || typeof rawArr !== 'object' || !('length' in rawArr)) continue;
-      const subpaths = decodeSubpaths(rawArr as ArrayLike<number>, state.ctm);
+      const subpaths = decodeSubpaths(rawArr as ArrayLike<number>, state.ctm).map((sp) =>
+        normalizer
+          ? {
+              ...sp,
+              points: sp.points.map((p) => normalizer(p.x, p.y)),
+            }
+          : sp,
+      );
       const scale = Math.max(0.5, (Math.hypot(state.ctm[0], state.ctm[1]) + Math.hypot(state.ctm[2], state.ctm[3])) / 2);
 
       for (const sp of subpaths) {
@@ -477,16 +495,20 @@ export async function extractPageGeometry(
         }
       }
     } else if (fn === ops.paintImageXObject && typeof args[0] === 'string') {
-      const wPt = Math.hypot(state.ctm[0], state.ctm[1]);
-      const hPt = Math.hypot(state.ctm[2], state.ctm[3]);
+      const p0 = applyMatrix(state.ctm, 0, 0);
+      const p1 = applyMatrix(state.ctm, 1, 1);
+      const n0 = normalizer ? normalizer(p0.x, p0.y) : p0;
+      const n1 = normalizer ? normalizer(p1.x, p1.y) : p1;
+      const wPt = Math.abs(n1.x - n0.x) || Math.hypot(state.ctm[0], state.ctm[1]);
+      const hPt = Math.abs(n1.y - n0.y) || Math.hypot(state.ctm[2], state.ctm[3]);
       const areaRatio = (wPt * hPt) / pageArea;
       maxRasterCoverage = Math.max(maxRasterCoverage, areaRatio);
 
       if (images.length >= 16 || wPt < 20 || hPt < 20) continue;
       if (wPt >= pageW * 0.85 && hPt >= pageH * 0.85) continue;
 
-      const x = Math.min(state.ctm[4], state.ctm[4] + state.ctm[0]);
-      const topY = Math.max(state.ctm[5], state.ctm[5] + state.ctm[3]);
+      const x = Math.min(n0.x, n1.x);
+      const topY = Math.max(n0.y, n1.y);
       images.push({
         objName: args[0],
         x: clamp(x, 0, pageW),
@@ -570,10 +592,10 @@ async function resolvePageObj(
 
 async function pdfImageObjToPng(
   imgObj: PdfImageObj,
-  canvas: HTMLCanvasElement,
-  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement | null,
+  ctx: CanvasRenderingContext2D | null,
 ): Promise<Uint8Array | null> {
-  if (imgObj.bitmap && imgObj.bitmap.width > 0 && imgObj.bitmap.height > 0) {
+  if (imgObj.bitmap && imgObj.bitmap.width > 0 && imgObj.bitmap.height > 0 && canvas && ctx) {
     canvas.width = imgObj.bitmap.width;
     canvas.height = imgObj.bitmap.height;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -601,10 +623,13 @@ async function pdfImageObjToPng(
     return null;
   }
 
-  canvas.width = w;
-  canvas.height = h;
-  ctx.putImageData(new ImageData(rgba, w, h), 0, 0);
-  return canvasToPngBytes(canvas);
+  if (canvas && ctx) {
+    canvas.width = w;
+    canvas.height = h;
+    ctx.putImageData(new ImageData(rgba, w, h), 0, 0);
+    return canvasToPngBytes(canvas);
+  }
+  return new Uint8Array(UPNG.encode([rgba.buffer], w, h, 0));
 }
 
 export async function materializeEmbeddedImages(
@@ -613,10 +638,9 @@ export async function materializeEmbeddedImages(
   },
   placements: PdfImagePlacement[],
 ): Promise<ExtractedPdfImage[]> {
-  if (typeof document === 'undefined' || placements.length === 0) return [];
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return [];
+  if (placements.length === 0) return [];
+  const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  const ctx = canvas ? canvas.getContext('2d') : null;
 
   const images: ExtractedPdfImage[] = [];
   for (const item of placements) {
@@ -633,4 +657,81 @@ export async function materializeEmbeddedImages(
     });
   }
   return images;
+}
+
+export async function extractPageHyperlinks(
+  page: { getAnnotations?: () => Promise<unknown[]> },
+  normalizer?: PdfPointNormalizer,
+): Promise<PdfHyperlinkRect[]> {
+  if (typeof page.getAnnotations !== 'function') return [];
+  const annots = await page.getAnnotations().catch(() => []);
+  const links: PdfHyperlinkRect[] = [];
+  for (const raw of annots) {
+    if (!raw || typeof raw !== 'object') continue;
+    const a = raw as { subtype?: string; url?: string; unsafeUrl?: string; rect?: number[] };
+    if (a.subtype !== 'Link') continue;
+    const url = a.url ?? a.unsafeUrl;
+    if (!url || !Array.isArray(a.rect) || a.rect.length < 4) continue;
+    const p0 = normalizer ? normalizer(a.rect[0], a.rect[1]) : { x: a.rect[0], y: a.rect[1] };
+    const p1 = normalizer ? normalizer(a.rect[2], a.rect[3]) : { x: a.rect[2], y: a.rect[3] };
+    links.push({
+      x0: Math.min(p0.x, p1.x),
+      y0: Math.min(p0.y, p1.y),
+      x1: Math.max(p0.x, p1.x),
+      y1: Math.max(p0.y, p1.y),
+      url,
+    });
+  }
+  return links;
+}
+
+export function attachHyperlinksToSpans(
+  spans: PositionedSpan[],
+  links: PdfHyperlinkRect[],
+): PositionedSpan[] {
+  if (spans.length === 0 || links.length === 0) return spans;
+  return spans.map((s) => {
+    const cx = s.x + s.width / 2;
+    const cy = s.y + s.height * 0.4;
+    const match = links.find(
+      (l) => cx >= l.x0 - 2 && cx <= l.x1 + 2 && cy >= l.y0 - 2 && cy <= l.y1 + 2,
+    );
+    return match ? { ...s, href: match.url } : s;
+  });
+}
+
+export function extractTextDecorationsFromLines(
+  spans: PositionedSpan[],
+  lines: PdfLineSegment[],
+): { spans: PositionedSpan[]; remainingLines: PdfLineSegment[] } {
+  if (spans.length === 0 || lines.length === 0) {
+    return { spans, remainingLines: lines };
+  }
+  const consumed = new Set<number>();
+  const updated = spans.map((span) => {
+    if (span.width < 4) return span;
+    let underline = span.underline;
+    let strike = span.strike;
+
+    lines.forEach((seg, idx) => {
+      if (seg.orientation !== 'h' || seg.virtual || seg.strokeWidth > 2.4) return;
+      const overlap = Math.min(span.x + span.width, seg.x1) - Math.max(span.x, seg.x0);
+      if (overlap < Math.min(span.width, seg.x1 - seg.x0) * 0.6) return;
+      const segY = seg.y0;
+      if (segY >= span.y - span.height * 0.35 && segY <= span.y + 1.5) {
+        underline = true;
+        consumed.add(idx);
+      } else if (segY >= span.y + span.height * 0.2 && segY <= span.y + span.height * 0.55) {
+        strike = true;
+        consumed.add(idx);
+      }
+    });
+
+    return underline || strike ? { ...span, underline, strike } : span;
+  });
+
+  return {
+    spans: updated,
+    remainingLines: lines.filter((_, idx) => !consumed.has(idx)),
+  };
 }

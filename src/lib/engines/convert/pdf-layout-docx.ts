@@ -3,9 +3,11 @@ import {
   BorderStyle,
   ColumnBreak,
   Document,
+  ExternalHyperlink,
   Footer,
   Header,
   HeadingLevel,
+  HeightRule,
   ImageRun,
   type ISectionOptions,
   LevelFormat,
@@ -18,6 +20,7 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  UnderlineType,
   VerticalAlignTable,
   WidthType,
 } from 'docx';
@@ -42,6 +45,7 @@ const clamp = (val: number, min: number, max: number): number => Math.max(min, M
 const toDocxAlignment = (align: TextAlign): (typeof AlignmentType)[keyof typeof AlignmentType] => {
   if (align === 'center') return AlignmentType.CENTER;
   if (align === 'right') return AlignmentType.RIGHT;
+  if (align === 'justify') return AlignmentType.BOTH;
   return AlignmentType.LEFT;
 };
 
@@ -62,23 +66,49 @@ const toDocxBorder = (edge: PdfBorderEdge) =>
       }
     : { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
 
+function createSingleRun(
+  r: InlineRun,
+  heightPt: number,
+  fontFamily: DocFontFamily,
+  forceLinkStyle = false,
+): TextRun {
+  const halfPts = clamp(Math.round((r.fontSizePt ?? heightPt) * 2), 14, 96);
+  const color = r.colorHex ?? (forceLinkStyle ? '2563EB' : undefined);
+  return new TextRun({
+    text: r.text,
+    bold: r.bold,
+    italics: r.italic,
+    ...(r.underline || forceLinkStyle ? { underline: { type: UnderlineType.SINGLE } } : {}),
+    ...(r.strike ? { strike: true } : {}),
+    size: halfPts,
+    font: r.fontFamily ?? fontFamily,
+    ...(color ? { color } : {}),
+  });
+}
+
 function buildTextRuns(
   runs: InlineRun[],
   heightPt: number,
   fontFamily: DocFontFamily,
-): TextRun[] {
-  const halfPts = clamp(Math.round(heightPt * 2), 14, 96);
-  return runs.map(
-    (r) =>
-      new TextRun({
-        text: r.text,
-        bold: r.bold,
-        italics: r.italic,
-        size: halfPts,
-        font: fontFamily,
-        ...(r.colorHex ? { color: r.colorHex } : {}),
-      }),
-  );
+): (TextRun | ExternalHyperlink)[] {
+  const out: (TextRun | ExternalHyperlink)[] = [];
+  let i = 0;
+  while (i < runs.length) {
+    const r = runs[i];
+    if (r.href) {
+      const href = r.href;
+      const children: TextRun[] = [];
+      while (i < runs.length && runs[i].href === href) {
+        children.push(createSingleRun(runs[i], heightPt, fontFamily, true));
+        i += 1;
+      }
+      out.push(new ExternalHyperlink({ link: href, children }));
+    } else {
+      out.push(createSingleRun(r, heightPt, fontFamily));
+      i += 1;
+    }
+  }
+  return out;
 }
 
 function computeDxaColumnWidths(colWidthsPt: number[], contentWidthPt: number): number[] {
@@ -90,8 +120,14 @@ function computeDxaColumnWidths(colWidthsPt: number[], contentWidthPt: number): 
   return dxa;
 }
 
-function buildEditableTable(table: PdfDetectedTable, contentWidthPt: number): Table {
-  const colWidthsDxa = computeDxaColumnWidths(table.colWidthsPt, contentWidthPt);
+function buildEditableTable(
+  table: PdfDetectedTable,
+  contentWidthPt: number,
+  regionLeftPt: number,
+): Table {
+  const actualTableWidthPt = clamp(table.x1 - table.x0, 72, contentWidthPt);
+  const colWidthsDxa = computeDxaColumnWidths(table.colWidthsPt, actualTableWidthPt);
+  const indentPt = Math.max(0, table.x0 - regionLeftPt);
   const rowsByIndex = Array.from({ length: table.rowCount }, () => [] as PdfTableCell[]);
   for (const cell of table.cells) {
     if (cell.row >= 0 && cell.row < table.rowCount) {
@@ -104,9 +140,14 @@ function buildEditableTable(table: PdfDetectedTable, contentWidthPt: number): Ta
     const hasBoldHeader =
       rowIdx === 0 &&
       rowCells.some((c) => c.lines.some((l) => l.runs.some((r) => !!r.bold)));
+    const rowHeightPt = table.rowHeightsPt?.[rowIdx];
 
     return new TableRow({
       tableHeader: rowIdx === 0 && (table.kind === 'lattice' || hasBoldHeader),
+      cantSplit: true,
+      ...(rowHeightPt && rowHeightPt > 0
+        ? { height: { value: Math.max(240, Math.round(rowHeightPt * 20)), rule: HeightRule.ATLEAST } }
+        : {}),
       children: rowCells.map((cell) => {
         const spanWidthDxa = colWidthsDxa
           .slice(cell.col, cell.col + cell.colSpan)
@@ -156,11 +197,17 @@ function buildEditableTable(table: PdfDetectedTable, contentWidthPt: number): Ta
   return new Table({
     width: { size: colWidthsDxa.reduce((a, b) => a + b, 0), type: WidthType.DXA },
     columnWidths: colWidthsDxa,
+    ...(indentPt > 8 ? { indent: { size: Math.round(indentPt * 20), type: WidthType.DXA } } : {}),
     rows: tableRows,
   });
 }
 
-function buildTextBlockParagraph(block: PdfTextBlock, spaceBeforeTw: number): Paragraph {
+function buildTextBlockParagraph(
+  block: PdfTextBlock,
+  spaceBeforeTw: number,
+  spaceAfterTw = 40,
+  compactLineSpacing = false,
+): Paragraph {
   const first = block.lines[0];
   const mergedRuns = mergeWrappedLinesRuns(block.lines);
 
@@ -168,7 +215,7 @@ function buildTextBlockParagraph(block: PdfTextBlock, spaceBeforeTw: number): Pa
     return new Paragraph({
       heading: block.headingLevel === 1 ? HeadingLevel.HEADING_1 : HeadingLevel.HEADING_2,
       alignment: toDocxAlignment(block.align),
-      spacing: { before: spaceBeforeTw, after: 40 },
+      spacing: { before: spaceBeforeTw, after: spaceAfterTw },
       children: buildTextRuns(mergedRuns, first.height, first.fontFamily),
     });
   }
@@ -176,7 +223,7 @@ function buildTextBlockParagraph(block: PdfTextBlock, spaceBeforeTw: number): Pa
   if (block.kind === 'listItem') {
     const level = block.listLevel ?? 0;
     return new Paragraph({
-      spacing: { before: spaceBeforeTw, after: 40 },
+      spacing: { before: spaceBeforeTw, after: spaceAfterTw },
       ...(block.ordered
         ? { numbering: { reference: ORDERED_LIST_REF, level } }
         : { bullet: { level } }),
@@ -186,9 +233,11 @@ function buildTextBlockParagraph(block: PdfTextBlock, spaceBeforeTw: number): Pa
 
   const indentTw =
     block.indentPt && block.indentPt > 0 ? Math.round(block.indentPt * 20) : undefined;
+  const maxRatio = compactLineSpacing ? 1.15 : 2.2;
+  const clampedRatio = block.lineSpacingRatio ? Math.min(block.lineSpacingRatio, maxRatio) : undefined;
   const lineTw =
-    block.lineSpacingRatio && block.lineSpacingRatio > 1.05
-      ? Math.round(block.lineSpacingRatio * 240)
+    clampedRatio && clampedRatio > 1.05
+      ? Math.round(clampedRatio * 240)
       : undefined;
 
   return new Paragraph({
@@ -196,7 +245,7 @@ function buildTextBlockParagraph(block: PdfTextBlock, spaceBeforeTw: number): Pa
     ...(indentTw ? { indent: { left: indentTw } } : {}),
     spacing: {
       before: spaceBeforeTw,
-      after: 40,
+      after: spaceAfterTw,
       ...(lineTw ? { line: lineTw } : {}),
     },
     children: buildTextRuns(mergedRuns, first.height, first.fontFamily),
@@ -222,18 +271,38 @@ function renderSlotsToDocxChildren(
   regionWidthPt: number,
   regionLeftPt: number,
   regionRightPt: number,
+  availableBodyHeightPt = 720,
 ): (Paragraph | Table)[] {
-  const children: (Paragraph | Table)[] = [];
-  let prevBottomY = startTopY;
+  let prevY = startTopY;
+  const rawGapsTw: number[] = [];
+  let estimatedContentTw = 0;
 
   for (const slot of slots) {
     const topY = slot.kind === 'text' ? slot.y + slot.block.lines[0].height : slot.y;
-    const gapPt = Math.max(0, prevBottomY - topY);
-    const spaceBeforeTw = clamp(Math.round(gapPt * 20), 0, 1000);
+    const gapPt = Math.max(0, prevY - topY);
+    rawGapsTw.push(clamp(Math.round(gapPt * 20), 0, 1000));
+    const slotH = Math.max(12, topY - slot.bottomY + (slot.kind === 'text' ? slot.block.lines[0].height : 0));
+    estimatedContentTw += Math.round(slotH * 20) + 40;
+    prevY = slot.bottomY;
+  }
+
+  const totalGapsTw = rawGapsTw.reduce((s, g) => s + g, 0);
+  const maxBodyTw = Math.max(2880, Math.round(availableBodyHeightPt * 20 * 0.92));
+  const tightPage = estimatedContentTw + totalGapsTw > maxBodyTw;
+  const gapScale =
+    tightPage && totalGapsTw > 0
+      ? clamp((maxBodyTw - estimatedContentTw) / totalGapsTw, 0.15, 1)
+      : 1;
+  const spaceAfterTw = tightPage ? 20 : 40;
+
+  const children: (Paragraph | Table)[] = [];
+
+  for (let idx = 0; idx < slots.length; idx++) {
+    const slot = slots[idx];
+    const spaceBeforeTw = Math.round(rawGapsTw[idx] * gapScale);
 
     if (slot.kind === 'table') {
-      children.push(buildEditableTable(slot.table, regionWidthPt));
-      prevBottomY = slot.bottomY;
+      children.push(buildEditableTable(slot.table, regionWidthPt, regionLeftPt));
     } else if (slot.kind === 'image') {
       const img = slot.image;
       const maxWpx = Math.round(regionWidthPt * (96 / 72));
@@ -249,7 +318,7 @@ function renderSlotsToDocxChildren(
       children.push(
         new Paragraph({
           alignment: toDocxAlignment(align),
-          spacing: { before: spaceBeforeTw, after: 40 },
+          spacing: { before: spaceBeforeTw, after: spaceAfterTw },
           children: [
             new ImageRun({
               type: 'png',
@@ -262,10 +331,8 @@ function renderSlotsToDocxChildren(
           ],
         }),
       );
-      prevBottomY = slot.bottomY;
     } else {
-      children.push(buildTextBlockParagraph(slot.block, spaceBeforeTw));
-      prevBottomY = slot.bottomY;
+      children.push(buildTextBlockParagraph(slot.block, spaceBeforeTw, spaceAfterTw, tightPage));
     }
   }
 
@@ -311,6 +378,7 @@ function buildPageSections(page: PdfPageLayout): ISectionOptions[] {
   const contentRightPt = page.pageW - page.marginsPt.right;
   const contentWidthPt = Math.max(120, contentRightPt - contentLeftPt);
   const startTopY = page.pageH - page.marginsPt.top;
+  const availableBodyHeightPt = Math.max(144, page.pageH - page.marginsPt.top - page.marginsPt.bottom);
 
   const pageMargins = {
     top: Math.round(page.marginsPt.top * 20),
@@ -359,6 +427,7 @@ function buildPageSections(page: PdfPageLayout): ISectionOptions[] {
       contentWidthPt,
       contentLeftPt,
       contentRightPt,
+      availableBodyHeightPt,
     );
     const colsTopY =
       page.columnLayout.topSlots.length > 0
@@ -371,6 +440,7 @@ function buildPageSections(page: PdfPageLayout): ISectionOptions[] {
       colWidthPt,
       contentLeftPt,
       leftColRightPt,
+      availableBodyHeightPt,
     );
     const rightChildren = renderSlotsToDocxChildren(
       page.columnLayout.rightSlots,
@@ -378,6 +448,7 @@ function buildPageSections(page: PdfPageLayout): ISectionOptions[] {
       colWidthPt,
       rightColLeftPt,
       contentRightPt,
+      availableBodyHeightPt,
     );
 
     const twoColChildren: (Paragraph | Table)[] = [
@@ -430,6 +501,7 @@ function buildPageSections(page: PdfPageLayout): ISectionOptions[] {
     contentWidthPt,
     contentLeftPt,
     contentRightPt,
+    availableBodyHeightPt,
   );
 
   return [

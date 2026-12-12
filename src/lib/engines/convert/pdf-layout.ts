@@ -1,23 +1,38 @@
 import { throwIfAborted, type ProgressCallback } from '../types';
 import type { InlineRun } from './blocks';
 import {
+  DEFAULT_GRID_BORDER,
+  inlineRunsToStyledRuns,
+  type DocumentSection,
+  type StyledBlock,
+  type StyledDocument,
+  type StyledListItem,
+  type StyledTableCell,
+  type StyledTableRow,
+  type TextAlign,
+} from './document-ir';
+import {
+  attachHyperlinksToSpans,
   attachTextColors,
   extractPageGeometry,
+  extractPageHyperlinks,
+  extractTextDecorationsFromLines,
   materializeEmbeddedImages,
   type ExtractedPdfImage,
   type PdfPageGeometry,
 } from './pdf-geometry';
 import {
+  createPdfPointNormalizer,
   estimateBodyHeight,
   extractSpansFromTextContent,
   groupItemsIntoLines,
-  loadPdfJs,
   type PositionedSpan,
   type TextLine,
 } from './pdf-reader';
+import { openPdfDocument } from './pdfjs-loader';
 import { detectPageTables, type PdfDetectedTable } from './pdf-table-detector';
 
-export type TextAlign = 'left' | 'center' | 'right';
+export type { TextAlign };
 
 export interface PdfTextBlock {
   kind: 'heading' | 'paragraph' | 'listItem';
@@ -138,8 +153,13 @@ const pushMergedRun = (out: InlineRun[], next: InlineRun): void => {
     prev &&
     !!prev.bold === !!next.bold &&
     !!prev.italic === !!next.italic &&
+    !!prev.underline === !!next.underline &&
+    !!prev.strike === !!next.strike &&
     !!prev.code === !!next.code &&
-    (prev.colorHex ?? undefined) === (next.colorHex ?? undefined)
+    (prev.colorHex ?? undefined) === (next.colorHex ?? undefined) &&
+    (prev.fontFamily ?? undefined) === (next.fontFamily ?? undefined) &&
+    (prev.fontSizePt ?? undefined) === (next.fontSizePt ?? undefined) &&
+    (prev.href ?? undefined) === (next.href ?? undefined)
   ) {
     prev.text += next.text;
   } else {
@@ -608,6 +628,17 @@ function buildTextBlocks(
       align === 'left' && first.startX - contentLeftPt > 10
         ? first.startX - contentLeftPt
         : undefined;
+    let finalAlign = align;
+    if (align === 'left' && grouped.length >= 2) {
+      const nonFinal = grouped.slice(0, -1);
+      const allSpanFull = nonFinal.every(
+        (gl) =>
+          Math.abs(gl.startX - contentLeftPt) <= 8 &&
+          Math.abs(contentRightPt - gl.endX) <= 14 &&
+          gl.endX - gl.startX > contentWidthPt * 0.72,
+      );
+      if (allSpanFull) finalAlign = 'justify';
+    }
     const sortY = Math.min(first.y, prevSortY - 0.01);
     prevSortY = sortY;
 
@@ -617,7 +648,7 @@ function buildTextBlocks(
       bottomY: last.y,
       sortY,
       lines: grouped,
-      align,
+      align: finalAlign,
       indentPt,
       lineSpacingRatio,
     });
@@ -666,7 +697,6 @@ function buildRegionSlots(
   return slots;
 }
 
-// shortcut: operates in PDF user space without applying 90/270-degree page.rotate transforms; upgrade by transforming spans and operator coordinates through page.getViewport({ scale: 1 }).transform if rotated scanned/landscape forms fail alignment
 export async function extractPdfDocumentLayout(
   buffer: ArrayBuffer,
   options: { ocr?: boolean; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
@@ -675,13 +705,7 @@ export async function extractPdfDocumentLayout(
   throwIfAborted(signal);
   onProgress?.(0.05, 'process');
 
-  const pdfjs = await loadPdfJs();
-  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
-  try {
-    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-  } catch {
-    throw new Error('This PDF is password-protected or corrupted.');
-  }
+  const { pdfjs, doc } = await openPdfDocument(buffer);
 
   const totalPages = doc.numPages;
   if (totalPages === 0) {
@@ -702,28 +726,35 @@ export async function extractPdfDocumentLayout(
         const origViewport = page.getViewport({ scale: 1 });
         const pageW = origViewport.width;
         const pageH = origViewport.height;
+        const normalizer = createPdfPointNormalizer(page.view, page.rotate);
 
-        const [textContent, geometry] = await Promise.all([
+        const [textContent, rawGeometry, hyperlinks] = await Promise.all([
           page.getTextContent(),
-          extractPageGeometry(page, pdfjs.OPS, pageW, pageH),
+          extractPageGeometry(page, pdfjs.OPS, pageW, pageH, normalizer),
+          extractPageHyperlinks(page, normalizer),
         ]);
 
         let spans = extractSpansFromTextContent(
           textContent as { items: unknown[]; styles?: Record<string, { fontFamily?: string }> },
+          normalizer,
         );
-        spans = attachTextColors(spans, geometry.textColors);
+        spans = attachTextColors(spans, rawGeometry.textColors);
+        spans = attachHyperlinksToSpans(spans, hyperlinks);
+        const decorated = extractTextDecorationsFromLines(spans, rawGeometry.lines);
+        spans = decorated.spans;
+        const geometry: PdfPageGeometry = { ...rawGeometry, lines: decorated.remainingLines };
 
         const extractedImages =
-          spans.length > 0 && typeof document !== 'undefined'
-            ? await materializeEmbeddedImages(page, geometry.images)
-            : [];
+          spans.length > 0 ? await materializeEmbeddedImages(page, geometry.images) : [];
 
         const alnumChars = spans.reduce(
           (sum, s) => sum + s.text.replace(/[^a-zA-Z0-9]/g, '').length,
           0,
         );
         const needsOcrFallback =
-          alnumChars < 25 || (geometry.maxRasterCoverage >= 0.45 && alnumChars < 80);
+          alnumChars === 0 ||
+          (alnumChars < 25 && geometry.maxRasterCoverage >= 0.15) ||
+          (geometry.maxRasterCoverage >= 0.45 && alnumChars < 80);
 
         let columnSplitXPt: number | undefined;
         let gutterWidthPt: number | undefined;
@@ -975,4 +1006,187 @@ export async function extractPdfDocumentLayout(
 
   onProgress?.(0.85, 'process');
   return { pages };
+}
+
+function slotsToStyledBlocks(slots: PdfPageSlot[]): StyledBlock[] {
+  const blocks: StyledBlock[] = [];
+  let pendingList: StyledListItem[] = [];
+
+  const flushList = () => {
+    if (pendingList.length > 0) {
+      blocks.push({ type: 'list', items: pendingList });
+      pendingList = [];
+    }
+  };
+
+  for (const slot of slots) {
+    if (slot.kind === 'image') {
+      flushList();
+      blocks.push({
+        type: 'image',
+        bytes: slot.image.bytes,
+        mime: 'image/png',
+        widthPt: slot.image.widthPt,
+        heightPt: slot.image.heightPt,
+        align: 'center',
+      });
+      continue;
+    }
+
+    if (slot.kind === 'table') {
+      flushList();
+      const tbl = slot.table;
+      const rowsByIdx = Array.from({ length: tbl.rowCount }, () => [] as typeof tbl.cells);
+      for (const c of tbl.cells) {
+        if (c.row >= 0 && c.row < tbl.rowCount) rowsByIdx[c.row].push(c);
+      }
+      const rows: StyledTableRow[] = rowsByIdx.map((rCells, rIdx) => ({
+        isHeader: rIdx === 0,
+        minHeightPt: tbl.rowHeightsPt?.[rIdx],
+        cantSplit: true,
+        cells: rCells
+          .sort((a, b) => a.col - b.col)
+          .map(
+            (cell): StyledTableCell => ({
+              row: cell.row,
+              col: cell.col,
+              rowSpan: cell.rowSpan,
+              colSpan: cell.colSpan,
+              fillHex: cell.fillHex,
+              align: cell.align,
+              vAlign: cell.vAlign,
+              borders: {
+                top:
+                  cell.borders.top.style === 'solid'
+                    ? cell.borders.top
+                    : tbl.kind === 'stream'
+                      ? DEFAULT_GRID_BORDER
+                      : { style: 'none', widthPt: 0, colorHex: 'FFFFFF' },
+                bottom:
+                  cell.borders.bottom.style === 'solid'
+                    ? cell.borders.bottom
+                    : tbl.kind === 'stream'
+                      ? DEFAULT_GRID_BORDER
+                      : { style: 'none', widthPt: 0, colorHex: 'FFFFFF' },
+                left:
+                  cell.borders.left.style === 'solid'
+                    ? cell.borders.left
+                    : tbl.kind === 'stream'
+                      ? DEFAULT_GRID_BORDER
+                      : { style: 'none', widthPt: 0, colorHex: 'FFFFFF' },
+                right:
+                  cell.borders.right.style === 'solid'
+                    ? cell.borders.right
+                    : tbl.kind === 'stream'
+                      ? DEFAULT_GRID_BORDER
+                      : { style: 'none', widthPt: 0, colorHex: 'FFFFFF' },
+              },
+              paragraphs:
+                cell.lines.length > 0
+                  ? cell.lines.map((l) => ({
+                      type: 'paragraph',
+                      align: cell.align,
+                      runs: inlineRunsToStyledRuns(l.runs, l.height),
+                    }))
+                  : [{ type: 'paragraph', align: cell.align, runs: [{ text: '' }] }],
+            }),
+          ),
+      }));
+      blocks.push({
+        type: 'table',
+        colWidthsPt: tbl.colWidthsPt,
+        rows,
+        repeatHeaderRows: 1,
+      });
+      continue;
+    }
+
+    const b = slot.block;
+    const runs = inlineRunsToStyledRuns(mergeWrappedLinesRuns(b.lines), b.lines[0]?.height);
+    if (b.kind === 'listItem') {
+      pendingList.push({
+        ordered: Boolean(b.ordered),
+        level: b.listLevel ?? 0,
+        runs,
+      });
+    } else if (b.kind === 'heading') {
+      flushList();
+      blocks.push({
+        type: 'heading',
+        level: b.headingLevel ?? 2,
+        runs,
+        align: b.align,
+      });
+    } else {
+      flushList();
+      blocks.push({
+        type: 'paragraph',
+        runs,
+        align: b.align,
+        indentLeftPt: b.indentPt,
+        lineSpacing: b.lineSpacingRatio,
+      });
+    }
+  }
+  flushList();
+  return blocks;
+}
+
+export function pdfDocumentLayoutToStyledDocument(
+  layout: PdfDocumentLayout,
+  title?: string,
+): StyledDocument {
+  const sections: DocumentSection[] = layout.pages.map((page) => {
+    const orderedSlots = page.columnLayout
+      ? [
+          ...page.columnLayout.topSlots,
+          ...page.columnLayout.leftSlots,
+          ...page.columnLayout.rightSlots,
+        ]
+      : page.slots;
+
+    const blocks: StyledBlock[] = page.fallbackSnapshotJpeg
+      ? [
+          {
+            type: 'image',
+            bytes: page.fallbackSnapshotJpeg,
+            mime: 'image/jpeg',
+            widthPt: page.pageW,
+            heightPt: page.pageH,
+            align: 'center',
+          },
+        ]
+      : slotsToStyledBlocks(orderedSlots);
+
+    return {
+      pageWidthPt: page.pageW,
+      pageHeightPt: page.pageH,
+      orientation: page.pageW > page.pageH ? 'landscape' : 'portrait',
+      marginsPt: page.marginsPt,
+      ...(page.columnLayout ? { columns: { count: 2, gapPt: page.columnLayout.spacePt } } : {}),
+      ...(page.headerLine
+        ? {
+            header: [
+              {
+                type: 'paragraph',
+                runs: inlineRunsToStyledRuns(page.headerLine.runs, page.headerLine.height),
+              },
+            ],
+          }
+        : {}),
+      ...(page.footerLine
+        ? {
+            footer: [
+              {
+                type: 'paragraph',
+                runs: inlineRunsToStyledRuns(page.footerLine.runs, page.footerLine.height),
+              },
+            ],
+          }
+        : {}),
+      blocks,
+    };
+  });
+
+  return { title, sections };
 }

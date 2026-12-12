@@ -1,8 +1,11 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { unzipSync } from 'fflate';
 import mammoth from 'mammoth';
 import { expect, test } from '@playwright/test';
 import { Document, Packer, PageBreak, Paragraph, TextRun } from 'docx';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import { tools } from '../src/tools/registry';
 
 // 1x1 transparent PNG
@@ -387,6 +390,81 @@ test('file converter converts Word (.docx) with explicit PageBreak to multi-page
     expect(height).toBeLessThanOrEqual(950);
     expect(height / width).toBeLessThanOrEqual(1.8);
   }
+});
+
+test('file converter converts XLSX to selectable vector PDF and PDF to editable PPTX', async ({
+  page,
+}) => {
+  const xlsxArrayBuf = await writeXlsxFile([
+    [
+      { type: String, value: 'Region', fontWeight: 'bold' },
+      { type: String, value: 'Revenue', fontWeight: 'bold' },
+    ],
+    [
+      { type: String, value: 'North' },
+      { type: Number, value: 1250.5, format: '$#,##0.00' },
+    ],
+  ]).toArrayBuffer();
+  const xlsxBuf = Buffer.from(xlsxArrayBuf);
+
+  await page.goto('/tools/file-converter');
+  const fileInput = page.locator('input[type="file"]').first();
+  await fileInput.setInputFiles({
+    name: 'budget.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: xlsxBuf,
+  });
+
+  await page.getByRole('button', { name: /PDF Portable Document Format/i }).click();
+  await page.getByRole('button', { name: /Convert to PDF/i }).click();
+
+  const pdfDownloadLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(pdfDownloadLink).toBeVisible({ timeout: 20000 });
+  const [pdfDl] = await Promise.all([page.waitForEvent('download'), pdfDownloadLink.click()]);
+  expect(pdfDl.suggestedFilename()).toBe('budget.pdf');
+  const pdfPath = await pdfDl.path();
+  expect(pdfPath).not.toBeNull();
+  const pdfBytes = fs.readFileSync(pdfPath!);
+  expect((await PDFDocument.load(pdfBytes)).getPageCount()).toBe(1);
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const parsedPdf = await pdfjs.getDocument({
+    data: new Uint8Array(pdfBytes),
+    standardFontDataUrl: `${path.resolve('node_modules/pdfjs-dist/standard_fonts').replace(/\\/g, '/')}/`,
+  }).promise;
+  const parsedPage = await parsedPdf.getPage(1);
+  const tc = await parsedPage.getTextContent();
+  const extractedPdfText = tc.items
+    .map((item) => (item && typeof item === 'object' && 'str' in item ? String((item as { str: unknown }).str) : ''))
+    .join(' ');
+  await parsedPdf.destroy();
+  expect(extractedPdfText).toContain('Region');
+  expect(extractedPdfText).toContain('North');
+  expect(extractedPdfText).toContain('$1,250.50');
+
+  // Convert PDF -> PPTX
+  await page.getByRole('button', { name: /Process another/i }).click();
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const pg = doc.addPage([720, 540]);
+  pg.drawText('Quarterly Deck', { x: 60, y: 440, size: 22, font });
+  const pdfInBuf = Buffer.from(await doc.save());
+
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'slides.pdf',
+    mimeType: 'application/pdf',
+    buffer: pdfInBuf,
+  });
+  await page.getByRole('button', { name: /PowerPoint/i }).click();
+  await page.getByRole('button', { name: /Convert to PowerPoint/i }).click();
+
+  const pptxLink = page.getByRole('link', { name: 'Download', exact: true });
+  await expect(pptxLink).toBeVisible({ timeout: 20000 });
+  const [pptxDl] = await Promise.all([page.waitForEvent('download'), pptxLink.click()]);
+  expect(pptxDl.suggestedFilename()).toBe('slides.pptx');
+  const pptxPath = await pptxDl.path();
+  expect(pptxPath).not.toBeNull();
+  const pptxFiles = unzipSync(new Uint8Array(fs.readFileSync(pptxPath!)));
+  expect(new TextDecoder().decode(pptxFiles['ppt/slides/slide1.xml'])).toContain('Quarterly Deck');
 });
 
 test('Install App button opens and closes the PWA install guide dialog', async ({ page }) => {

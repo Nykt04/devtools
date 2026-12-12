@@ -5,13 +5,12 @@ import {
   blocksToDocx,
   blocksToHtml,
   blocksToMarkdown,
-  blocksToPdf,
   blocksToText,
   docxToHtml,
-  htmlToBlocks,
   textToBlocks,
   type DocBlock,
 } from './blocks';
+import { docBlocksToStyledDocument, type StyledDocument } from './document-ir';
 import {
   detectFormat,
   getFormatInfo,
@@ -21,25 +20,41 @@ import {
   type FormatCategory,
   type FormatInfo,
 } from './formats';
+import { parseHtmlToStyledDocument } from './html-document-parser';
 import { convertImageTarget, convertMediaWithFfmpeg } from './media';
+import { readDocxToStyledDocument } from './ooxml-docx-reader';
+import { pdfLayoutToPptx, readPptxToStyledDocument } from './ooxml-pptx-codec';
+import {
+  getSpreadsheetSheetNames,
+  readSpreadsheetWorkbook,
+  workbookToStyledDocument,
+  workbookToTableSheets,
+} from './ooxml-spreadsheet-reader';
+import { extractPdfDocumentLayout, pdfDocumentLayoutToStyledDocument } from './pdf-layout';
 import { pdfToBlocks, pdfToImages } from './pdf-reader';
+import {
+  styledDocumentToDocx,
+  styledDocumentToHtml,
+  styledDocumentToMarkdown,
+  styledDocumentToText,
+} from './styled-export';
 import {
   dataToRows,
   dumpYaml,
   getXlsxSheetNames,
   parseDelimited,
   parseYaml,
-  readXlsxSheets,
   rowsToJsonObjects,
   serializeDelimited,
-  sheetsToDocBlocks,
   writeXlsxBytes,
   type TableSheet,
 } from './tabular';
+import { renderStyledDocumentToPdf } from './vector-pdf-renderer';
 
 export {
   detectFormat,
   getFormatInfo,
+  getSpreadsheetSheetNames,
   getTargetFormats,
   getXlsxSheetNames,
   TARGET_FORMATS,
@@ -48,13 +63,23 @@ export {
   type FormatInfo,
 };
 
-export type ConversionFidelity = 'exact' | 'editable';
+export type ConversionFidelity = 'exact' | 'editable' | 'snapshot';
 
 export function defaultFidelityFor(
   source: FileFormat,
   target: FileFormat,
 ): ConversionFidelity {
-  if (source === 'pdf' && (target === 'docx' || target === 'xlsx')) return 'editable';
+  if (
+    source === 'pdf' &&
+    (target === 'docx' ||
+      target === 'xlsx' ||
+      target === 'pptx' ||
+      target === 'html' ||
+      target === 'md' ||
+      target === 'txt')
+  ) {
+    return 'editable';
+  }
   return 'exact';
 }
 
@@ -98,39 +123,48 @@ function fileStem(name: string): string {
   return idx > 0 ? name.slice(0, idx) : name;
 }
 
+async function renderStyledDocumentToTarget(
+  doc: StyledDocument,
+  file: File,
+  source: FileFormat,
+  target: FileFormat,
+  options: { signal?: AbortSignal; onProgress?: ProgressCallback; label?: string } = {},
+): Promise<EngineResult> {
+  const { signal, onProgress, label } = options;
+  switch (target) {
+    case 'pdf': {
+      const bytes = await renderStyledDocumentToPdf(doc, { signal, onProgress });
+      return makeBlobResult(file, source, target, bytes, label ?? `${source.toUpperCase()} → PDF (Vector)`);
+    }
+    case 'docx': {
+      const bytes = await styledDocumentToDocx(doc, { signal });
+      return makeBlobResult(file, source, target, bytes, label);
+    }
+    case 'html':
+      return makeBlobResult(file, source, target, styledDocumentToHtml(doc), label);
+    case 'md':
+      return makeBlobResult(file, source, target, styledDocumentToMarkdown(doc), label);
+    case 'txt':
+      return makeBlobResult(file, source, target, styledDocumentToText(doc), label);
+    default:
+      throw new Error(`Cannot render document to ${target.toUpperCase()}.`);
+  }
+}
+
 async function renderBlocksToTarget(
   blocks: DocBlock[],
   file: File,
   source: FileFormat,
   target: FileFormat,
-  options: { fidelity?: ConversionFidelity; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: { signal?: AbortSignal; onProgress?: ProgressCallback } = {},
 ): Promise<EngineResult> {
-  const { fidelity = 'exact', signal, onProgress } = options;
+  const { signal, onProgress } = options;
   const title = fileStem(file.name);
   switch (target) {
     case 'pdf': {
-      const hasWideTable = blocks.some(
-        (b) => b.type === 'table' && b.rows.some((r) => r.length > 5),
-      );
-      if (
-        fidelity === 'exact' &&
-        typeof document !== 'undefined' &&
-        (source === 'md' ||
-          source === 'html' ||
-          source === 'xlsx' ||
-          source === 'csv' ||
-          source === 'tsv')
-      ) {
-        const { htmlStringToExactPdf } = await import('./visual-render');
-        const html = blocksToHtml(blocks, title);
-        const bytes = await htmlStringToExactPdf(html, {
-          landscape: hasWideTable,
-          signal,
-          onProgress,
-        });
-        return makeBlobResult(file, source, target, bytes, `${source.toUpperCase()} → PDF (1:1)`);
-      }
-      return makeBlobResult(file, source, target, await blocksToPdf(blocks, { signal }));
+      const styled = docBlocksToStyledDocument(blocks, { title });
+      const bytes = await renderStyledDocumentToPdf(styled, { signal, onProgress });
+      return makeBlobResult(file, source, target, bytes, `${source.toUpperCase()} → PDF (Vector)`);
     }
     case 'docx':
       return makeBlobResult(file, source, target, await blocksToDocx(blocks, { signal }));
@@ -170,8 +204,13 @@ async function convertPdfSource(
     return makeBlobResult(file, 'pdf', 'xlsx', bytes, 'PDF → XLSX (Editable)');
   }
 
+  if (target === 'pptx') {
+    const bytes = await pdfLayoutToPptx(buffer, { ocr, signal, onProgress });
+    return makeBlobResult(file, 'pdf', 'pptx', bytes, 'PDF → PPTX (Editable)');
+  }
+
   if (target === 'docx') {
-    if (fidelity === 'exact' && typeof document !== 'undefined') {
+    if ((fidelity === 'snapshot' || fidelity === 'exact') && typeof document !== 'undefined') {
       const { pdfToExactDocx } = await import('./visual-render');
       const bytes = await pdfToExactDocx(buffer, { signal, onProgress });
       return makeBlobResult(file, 'pdf', 'docx', bytes, 'PDF → DOCX (Snapshot)');
@@ -181,15 +220,28 @@ async function convertPdfSource(
     return makeBlobResult(file, 'pdf', 'docx', bytes, 'PDF → DOCX (Editable)');
   }
 
-  if (target === 'html' && fidelity === 'exact' && typeof document !== 'undefined') {
-    const { pdfToExactHtml } = await import('./visual-render');
-    const html = await pdfToExactHtml(buffer, fileStem(file.name), { signal, onProgress });
-    return makeBlobResult(file, 'pdf', 'html', html, 'PDF → HTML (1:1)');
+  if (target === 'html') {
+    if (fidelity === 'snapshot' && typeof document !== 'undefined') {
+      const { pdfToExactHtml } = await import('./visual-render');
+      const html = await pdfToExactHtml(buffer, fileStem(file.name), { signal, onProgress });
+      return makeBlobResult(file, 'pdf', 'html', html, 'PDF → HTML (Snapshot)');
+    }
+    const layout = await extractPdfDocumentLayout(buffer, { ocr, signal, onProgress });
+    const styled = pdfDocumentLayoutToStyledDocument(layout, fileStem(file.name));
+    onProgress?.(1, 'process');
+    return makeBlobResult(file, 'pdf', 'html', styledDocumentToHtml(styled), 'PDF → HTML (Editable)');
+  }
+
+  if (target === 'md') {
+    const layout = await extractPdfDocumentLayout(buffer, { ocr, signal, onProgress });
+    const styled = pdfDocumentLayoutToStyledDocument(layout, fileStem(file.name));
+    onProgress?.(1, 'process');
+    return makeBlobResult(file, 'pdf', 'md', styledDocumentToMarkdown(styled), 'PDF → MD (Editable)');
   }
 
   const blocks = await pdfToBlocks(buffer, { ocr, signal, onProgress });
   onProgress?.(0.92, 'process');
-  const result = await renderBlocksToTarget(blocks, file, 'pdf', target, { fidelity, signal });
+  const result = await renderBlocksToTarget(blocks, file, 'pdf', target, { signal });
   onProgress?.(1, 'process');
   return result;
 }
@@ -200,49 +252,98 @@ async function convertDocxSource(
   options: ConvertOptions,
 ): Promise<EngineResult> {
   const { fidelity = 'exact', signal, onProgress } = options;
-  onProgress?.(0.15, 'process');
+  onProgress?.(0.1, 'process');
   const buffer = await file.arrayBuffer();
   throwIfAborted(signal);
 
-  if (target === 'pdf' && fidelity === 'exact' && typeof document !== 'undefined') {
-    try {
-      const { docxBufferToExactPdf } = await import('./visual-render');
-      const bytes = await docxBufferToExactPdf(buffer, { signal, onProgress });
-      return makeBlobResult(file, 'docx', 'pdf', bytes, 'DOCX → PDF (1:1)');
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        throw err;
-      }
-      // Fall back to structured HTML -> PDF if docx-preview/domToCanvas fails
-    }
+  if (target === 'pdf' && fidelity === 'snapshot' && typeof document !== 'undefined') {
+    const { docxBufferToExactPdf } = await import('./visual-render');
+    const bytes = await docxBufferToExactPdf(buffer, { signal, onProgress });
+    return makeBlobResult(file, 'docx', 'pdf', bytes, 'DOCX → PDF (Snapshot)');
   }
 
-  const html = await docxToHtml(buffer);
-  throwIfAborted(signal);
-  onProgress?.(0.55, 'process');
+  try {
+    const styled = await readDocxToStyledDocument(buffer, fileStem(file.name));
+    throwIfAborted(signal);
+    const res = await renderStyledDocumentToTarget(styled, file, 'docx', target, {
+      signal,
+      onProgress,
+      label: target === 'pdf' ? 'DOCX → PDF (1:1 Vector)' : undefined,
+    });
+    onProgress?.(1, 'process');
+    return res;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    if (err instanceof Error && /password-protected|corrupted|Legacy binary/i.test(err.message)) {
+      throw err;
+    }
+    const html = await docxToHtml(buffer);
+    throwIfAborted(signal);
+    const styled = parseHtmlToStyledDocument(html, { title: fileStem(file.name) });
+    return renderStyledDocumentToTarget(styled, file, 'docx', target, { signal, onProgress });
+  }
+}
 
-  const blocks = htmlToBlocks(html);
-  const result = await renderBlocksToTarget(blocks, file, 'docx', target, { fidelity, signal });
+async function convertPptxSource(
+  file: File,
+  target: FileFormat,
+  options: ConvertOptions,
+): Promise<EngineResult> {
+  const { signal, onProgress } = options;
+  onProgress?.(0.1, 'process');
+  const buffer = await file.arrayBuffer();
+  throwIfAborted(signal);
+
+  const styled = await readPptxToStyledDocument(buffer, fileStem(file.name));
+  throwIfAborted(signal);
+  const res = await renderStyledDocumentToTarget(styled, file, 'pptx', target, {
+    signal,
+    onProgress,
+    label: target === 'pdf' ? 'PPTX → PDF (Vector)' : undefined,
+  });
   onProgress?.(1, 'process');
-  return result;
+  return res;
 }
 
 async function convertTabularSource(
   file: File,
-  source: 'xlsx' | 'csv' | 'tsv' | 'json' | 'yaml',
+  source: 'xlsx' | 'xls' | 'csv' | 'tsv' | 'json' | 'yaml',
   target: FileFormat,
   options: ConvertOptions,
 ): Promise<EngineResult> {
-  const { fidelity = 'exact', sheetName, signal, onProgress } = options;
+  const { sheetName, signal, onProgress } = options;
   onProgress?.(0.15, 'process');
 
   let rawData: unknown;
   let sheets: TableSheet[] = [];
 
-  if (source === 'xlsx') {
+  if (source === 'xlsx' || source === 'xls') {
     const buffer = await file.arrayBuffer();
     throwIfAborted(signal);
-    sheets = await readXlsxSheets(buffer, sheetName);
+    const workbook = await readSpreadsheetWorkbook(buffer, {
+      sheetName,
+      formatHint: source,
+    });
+    throwIfAborted(signal);
+
+    if (
+      target === 'pdf' ||
+      target === 'docx' ||
+      target === 'html' ||
+      target === 'md' ||
+      target === 'txt'
+    ) {
+      const styled = workbookToStyledDocument(workbook, fileStem(file.name));
+      const res = await renderStyledDocumentToTarget(styled, file, source, target, {
+        signal,
+        onProgress,
+        label: target === 'pdf' ? `${source.toUpperCase()} → PDF (1:1 Vector)` : undefined,
+      });
+      onProgress?.(1, 'process');
+      return res;
+    }
+
+    sheets = workbookToTableSheets(workbook);
   } else {
     const text = await file.text();
     throwIfAborted(signal);
@@ -307,12 +408,13 @@ async function convertTabularSource(
     return makeBlobResult(file, source, target, dumpYaml(payload));
   }
 
-  const blocks = sheetsToDocBlocks(sheets);
-  const res = await renderBlocksToTarget(blocks, file, source, target, {
-    fidelity,
-    signal,
-    onProgress,
-  });
+  const blocks: DocBlock[] = [];
+  const multi = sheets.length > 1;
+  for (const sheet of sheets) {
+    if (multi && sheet.name) blocks.push({ type: 'heading', level: 2, text: sheet.name });
+    if (sheet.rows.length > 0) blocks.push({ type: 'table', rows: sheet.rows });
+  }
+  const res = await renderBlocksToTarget(blocks, file, source, target, { signal, onProgress });
   onProgress?.(1, 'process');
   return res;
 }
@@ -331,28 +433,37 @@ async function convertMarkupOrTextSource(
   if (
     source === 'html' &&
     target === 'pdf' &&
-    fidelity === 'exact' &&
+    fidelity === 'snapshot' &&
     typeof document !== 'undefined' &&
     /<[a-z][\s\S]*>/i.test(text)
   ) {
     const { htmlStringToExactPdf } = await import('./visual-render');
     const bytes = await htmlStringToExactPdf(text, { signal, onProgress });
-    return makeBlobResult(file, 'html', 'pdf', bytes, 'HTML → PDF (1:1)');
+    return makeBlobResult(file, 'html', 'pdf', bytes, 'HTML → PDF (Snapshot)');
   }
 
-  let blocks: DocBlock[];
-  if (source === 'md') {
-    const renderedHtml = await marked.parse(text, { gfm: true, breaks: false, async: true });
-    blocks = htmlToBlocks(renderedHtml);
-  } else if (source === 'html') {
-    blocks = htmlToBlocks(text);
-  } else {
-    blocks = textToBlocks(text);
+  if (source === 'txt') {
+    const blocks = textToBlocks(text);
+    onProgress?.(0.55, 'process');
+    const res = await renderBlocksToTarget(blocks, file, source, target, { signal, onProgress });
+    onProgress?.(1, 'process');
+    return res;
   }
 
+  const html =
+    source === 'md'
+      ? await marked.parse(text, { gfm: true, breaks: false, async: true })
+      : text;
+
+  if (source === 'md' && target === 'html') {
+    const styled = parseHtmlToStyledDocument(html, { title: fileStem(file.name) });
+    onProgress?.(1, 'process');
+    return makeBlobResult(file, 'md', 'html', styledDocumentToHtml(styled));
+  }
+
+  const styled = parseHtmlToStyledDocument(html, { title: fileStem(file.name) });
   onProgress?.(0.55, 'process');
-  const res = await renderBlocksToTarget(blocks, file, source, target, {
-    fidelity,
+  const res = await renderStyledDocumentToTarget(styled, file, source, target, {
     signal,
     onProgress,
   });
@@ -367,7 +478,7 @@ export async function convertFile(file: File, options: ConvertOptions): Promise<
   const source = detectFormat(file);
   if (!source) {
     throw new Error(
-      `Unsupported file format for "${file.name}". Drop a PDF, Word (.docx), Excel (.xlsx), CSV, JSON, YAML, Markdown, HTML, TXT, image, audio, or video file.`,
+      `Unsupported file format for "${file.name}". Drop a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx/.xls), CSV, JSON, YAML, Markdown, HTML, TXT, image, audio, or video file.`,
     );
   }
 
@@ -378,14 +489,12 @@ export async function convertFile(file: File, options: ConvertOptions): Promise<
     );
   }
 
-  if (source === 'pdf') {
-    return convertPdfSource(file, target, options);
-  }
-  if (source === 'docx') {
-    return convertDocxSource(file, target, options);
-  }
+  if (source === 'pdf') return convertPdfSource(file, target, options);
+  if (source === 'docx') return convertDocxSource(file, target, options);
+  if (source === 'pptx') return convertPptxSource(file, target, options);
   if (
     source === 'xlsx' ||
+    source === 'xls' ||
     source === 'csv' ||
     source === 'tsv' ||
     source === 'json' ||

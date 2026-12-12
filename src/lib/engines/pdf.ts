@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import { replaceExt } from '@/lib/file-utils';
+import { classifyPdfError, openPdfDocument } from './convert/pdfjs-loader';
 import { throwIfAborted, type EngineResult, type ProgressCallback } from './types';
 
 export interface PdfMergeOptions {
@@ -28,8 +29,8 @@ export async function mergePdfs(files: File[], options: PdfMergeOptions = {}): P
     try {
       const bytes = await file.arrayBuffer();
       doc = await PDFDocument.load(bytes);
-    } catch {
-      throw new Error('One of the PDFs is password-protected or corrupted.');
+    } catch (err) {
+      throw classifyPdfError(err);
     }
 
     const pages = await merged.copyPages(doc, doc.getPageIndices());
@@ -80,8 +81,8 @@ export async function compressPdf(file: File, options: PdfCompressOptions): Prom
     let doc: PDFDocument;
     try {
       doc = await PDFDocument.load(sourceBuffer);
-    } catch {
-      throw new Error('This PDF is password-protected or corrupted.');
+    } catch (err) {
+      throw classifyPdfError(err);
     }
 
     throwIfAborted(signal);
@@ -103,18 +104,7 @@ export async function compressPdf(file: File, options: PdfCompressOptions): Prom
     };
   }
 
-  const pdfjs = await import('pdfjs-dist');
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
-    import.meta.url,
-  ).toString();
-
-  let pdfDocProxy: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
-  try {
-    pdfDocProxy = await pdfjs.getDocument({ data: new Uint8Array(sourceBuffer) }).promise;
-  } catch {
-    throw new Error('This PDF is password-protected or corrupted.');
-  }
+  const { doc: pdfDocProxy } = await openPdfDocument(sourceBuffer);
 
   const scale = preset === 'balanced' ? 1.5 : 1.0;
   const jpegQuality = preset === 'balanced' ? 0.7 : 0.5;

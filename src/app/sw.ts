@@ -43,6 +43,11 @@ const engineAssetsRule = {
       url.hostname.endsWith('img.ly') ||
       url.hostname === 'tessdata.projectnaptha.com';
     const isEngineFile =
+      url.pathname.startsWith('/pdfjs/') ||
+      url.pathname.endsWith('.ttf') ||
+      url.pathname.endsWith('.otf') ||
+      url.pathname.endsWith('.pfb') ||
+      url.pathname.endsWith('.bcmap') ||
       url.pathname.endsWith('.wasm') ||
       url.pathname.endsWith('.onnx') ||
       url.pathname.endsWith('.traineddata.gz') ||

@@ -42,6 +42,7 @@ export interface PdfDetectedTable {
   rowCount: number;
   colCount: number;
   colWidthsPt: number[];
+  rowHeightsPt: number[];
   cells: PdfTableCell[];
 }
 
@@ -467,6 +468,7 @@ function solveLatticeComponent(
   });
 
   const colWidthsPt = xs.slice(0, -1).map((x, idx) => Math.max(8, xs[idx + 1] - x));
+  const rowHeightsPt = ysDesc.slice(0, -1).map((yTop, idx) => Math.max(10, yTop - ysDesc[idx + 1]));
   return {
     table: {
       kind: 'lattice',
@@ -477,6 +479,7 @@ function solveLatticeComponent(
       rowCount,
       colCount,
       colWidthsPt,
+      rowHeightsPt,
       cells,
     },
     claimedIndices,
@@ -654,6 +657,13 @@ function buildStreamTable(
     }
   }
 
+  const rowHeightsPt = streamRows.map((sr, rIdx) => {
+    const rowCells = cells.filter((c) => c.row === rIdx);
+    const top = rowCells.length > 0 ? Math.max(...rowCells.map((c) => c.y1)) : sr.y + sr.height;
+    const bot = rowCells.length > 0 ? Math.min(...rowCells.map((c) => c.y0)) : sr.y;
+    return Math.max(12, top - bot + 4);
+  });
+
   return {
     kind: 'stream',
     x0,
@@ -663,6 +673,7 @@ function buildStreamTable(
     rowCount: streamRows.length,
     colCount,
     colWidthsPt,
+    rowHeightsPt,
     cells,
   };
 }

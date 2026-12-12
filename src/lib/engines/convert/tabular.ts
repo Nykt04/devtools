@@ -1,3 +1,4 @@
+import { unzipSync, zipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import { dump as yamlDump, load as yamlLoad } from 'js-yaml';
@@ -148,6 +149,75 @@ function computeExcelColumns(rows: string[][]): { width: number }[] {
   });
 }
 
+export interface XlsxSheetEnhancement {
+  orientation?: 'portrait' | 'landscape';
+  freezeHeader?: boolean;
+  rowHeightsPt?: number[];
+}
+
+export function enhanceXlsxPrintAndFreezeXml(
+  xlsxBytes: Uint8Array,
+  configs: XlsxSheetEnhancement[],
+): Uint8Array {
+  const files = unzipSync(xlsxBytes);
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+
+  for (let idx = 0; idx < configs.length; idx++) {
+    const path = `xl/worksheets/sheet${idx + 1}.xml`;
+    const raw = files[path];
+    if (!raw) continue;
+    const cfg = configs[idx];
+    let xml = decoder.decode(raw);
+
+    if (!/<sheetPr\b/.test(xml)) {
+      xml = xml.replace(
+        /(<worksheet\b[^>]*>)/,
+        '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>',
+      );
+    }
+
+    if (cfg.freezeHeader !== false && !/<sheetViews\b/.test(xml)) {
+      const svXml =
+        '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+      if (/<dimension\b[^>]*\/>/.test(xml)) {
+        xml = xml.replace(/(<dimension\b[^>]*\/>)/, `$1${svXml}`);
+      } else {
+        xml = xml.replace(/(<\/sheetPr>)/, `$1${svXml}`);
+      }
+    }
+
+    if (cfg.rowHeightsPt && cfg.rowHeightsPt.length > 0) {
+      xml = xml.replace(/<row r="(\d+)"([^>]*?)>/g, (full, rowNumStr: string, rest: string) => {
+        if (/\bht=/.test(rest)) return full;
+        const h = cfg.rowHeightsPt![Number(rowNumStr) - 1];
+        if (!h || h <= 0) return full;
+        return `<row r="${rowNumStr}" ht="${h.toFixed(1)}" customHeight="1"${rest}>`;
+      });
+    }
+
+    const orient = cfg.orientation ?? 'portrait';
+    if (/<pageSetup\b[^>]*\/>/.test(xml)) {
+      xml = xml.replace(/<pageSetup\b([^>]*)\/>/, (_m, attrs: string) => {
+        let next = attrs;
+        if (!/\borientation=/.test(next)) next += ` orientation="${orient}"`;
+        if (!/\bfitToWidth=/.test(next)) next += ' fitToWidth="1"';
+        if (!/\bfitToHeight=/.test(next)) next += ' fitToHeight="0"';
+        return `<pageSetup${next}/>`;
+      });
+    } else {
+      xml = xml.replace(
+        /<\/worksheet>/,
+        `<pageSetup paperSize="9" orientation="${orient}" fitToWidth="1" fitToHeight="0"/></worksheet>`,
+      );
+    }
+
+    files[path] = encoder.encode(xml);
+  }
+
+  return zipSync(files);
+}
+
 export async function writeXlsxBytes(sheets: TableSheet[]): Promise<Uint8Array> {
   const normalized =
     sheets.length > 0 ? sheets : [{ name: 'Sheet1', rows: [['']] }];
@@ -162,17 +232,25 @@ export async function writeXlsxBytes(sheets: TableSheet[]): Promise<Uint8Array> 
       ? writeXlsxFile(toSheetData(normalized[0].rows), {
           sheet: sanitizeSheetName(normalized[0].name || 'Sheet1'),
           columns: computeExcelColumns(normalized[0].rows),
+          ...(normalized[0].rows[0]?.length > 6 ? { orientation: 'landscape' as const } : {}),
         })
       : writeXlsxFile(
           normalized.map((s, idx) => ({
             sheet: sanitizeSheetName(s.name || `Sheet${idx + 1}`),
             data: toSheetData(s.rows),
             columns: computeExcelColumns(s.rows),
+            ...(s.rows[0]?.length > 6 ? { orientation: 'landscape' as const } : {}),
           })) as unknown as Parameters<typeof writeXlsxFile>[0],
         );
 
   const buf = await writer.toArrayBuffer();
-  return new Uint8Array(buf);
+  return enhanceXlsxPrintAndFreezeXml(
+    new Uint8Array(buf),
+    normalized.map((s) => ({
+      orientation: (s.rows[0]?.length ?? 0) > 6 ? 'landscape' : 'portrait',
+      freezeHeader: s.rows.length > 1,
+    })),
+  );
 }
 
 function sanitizeSheetName(name: string): string {

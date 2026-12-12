@@ -24,11 +24,11 @@ const SLUG = 'file-converter';
 const SUPPORTED_GROUPS = [
   {
     title: 'Documents',
-    summary: 'PDF ↔ Word (.docx), Markdown, HTML, TXT',
+    summary: 'PDF ↔ Word (.docx), PowerPoint (.pptx), Markdown, HTML, TXT',
   },
   {
     title: 'Spreadsheets & Data',
-    summary: 'PDF → Excel (.xlsx), Excel (.xlsx) ↔ CSV, TSV, JSON, YAML, PDF, Word',
+    summary: 'PDF → Excel (.xlsx), Excel (.xlsx/.xls) ↔ CSV, TSV, JSON, YAML, PDF, Word',
   },
   {
     title: 'Images',
@@ -52,22 +52,12 @@ const MULTI_SHEET_TARGETS = new Set<FileFormat>([
 
 function supportsFidelityChoice(source: FileFormat, target: FileFormat): boolean {
   if (source === 'pdf' && (target === 'docx' || target === 'html')) return true;
-  if (
-    (source === 'docx' ||
-      source === 'html' ||
-      source === 'md' ||
-      source === 'xlsx' ||
-      source === 'csv' ||
-      source === 'tsv') &&
-    target === 'pdf'
-  ) {
-    return true;
-  }
+  if ((source === 'docx' || source === 'html') && target === 'pdf') return true;
   return false;
 }
 
 function defaultFidelityFor(source: FileFormat, target: FileFormat): ConversionFidelity {
-  if (source === 'pdf' && target === 'docx') return 'editable';
+  if (source === 'pdf' && (target === 'docx' || target === 'html')) return 'editable';
   return 'exact';
 }
 
@@ -84,17 +74,25 @@ function getContextualNotice(
     return 'Single-page PDFs download directly as an image; multi-page PDFs export as a ZIP archive containing every page.';
   }
   if (source === 'pdf' && target === 'xlsx') {
-    return 'Extracts PDF tables into an editable Excel workbook with merged cells, borders, cell shading, and typed numbers, currencies, percentages, and dates. Scanned pages use local browser OCR automatically.';
+    return 'Extracts PDF tables into an editable Excel workbook with merged cells, borders, cell shading, fit-to-width print setup, and typed numbers, currencies, percentages, and dates. Scanned pages use local browser OCR automatically.';
+  }
+  if (source === 'pdf' && target === 'pptx') {
+    return 'Reconstructs each PDF page as an editable PowerPoint slide preserving text formatting, tables, hyperlinks, and embedded images.';
   }
   if (source === 'pdf' && target === 'docx') {
     return fidelity === 'editable'
-      ? 'Builds an editable Word document preserving page size, fonts, alignment, spacing, tables, and embedded images. Scanned pages automatically use local browser OCR (~15 MB on first use, cached offline).'
+      ? 'Builds an editable Word document preserving page size, fonts, alignment, links, tables, and embedded images. Scanned pages automatically use local browser OCR (~15 MB on first use, cached offline).'
       : 'Embeds each PDF page as a high-res image inside Word — pixel-identical layout, but text is not editable.';
+  }
+  if (source === 'pdf' && target === 'html') {
+    return fidelity === 'editable'
+      ? 'Reconstructs semantic HTML with multi-column layout, merged tables, hyperlinks, and embedded images.'
+      : 'Embeds each PDF page as a high-res image inside HTML — pixel-identical layout, but text is not editable.';
   }
   if (supportsFidelityChoice(source, target)) {
     return fidelity === 'exact'
-      ? '1:1 Exact Layout preserves page dimensions, orientation, tables, typography, colors, and embedded graphics pixel-for-pixel.'
-      : 'Compact / Reflowable Text extracts headings, paragraphs, and multi-column tables into editable flow elements.';
+      ? '1:1 Exact Layout exports a selectable vector PDF preserving page geometry, embedded Unicode fonts, links, headers/footers, and table pagination.'
+      : 'Visual Page Snapshot renders pages as high-resolution images inside PDF — useful for complex CSS Grid or floating WordArt layouts.';
   }
   return null;
 }
@@ -136,13 +134,13 @@ export default function FileConverterTool() {
   }, []);
 
   useEffect(() => {
-    if (!file || sourceFormat !== 'xlsx') return;
+    if (!file || (sourceFormat !== 'xlsx' && sourceFormat !== 'xls')) return;
     let cancelled = false;
 
     (async () => {
       try {
-        const { getXlsxSheetNames } = await import('@/lib/engines/convert/tabular');
-        const names = await getXlsxSheetNames(file);
+        const { getSpreadsheetSheetNames } = await import('@/lib/engines/convert');
+        const names = await getSpreadsheetSheetNames(file, sourceFormat);
         if (!cancelled) {
           setSheetNames(names);
           setSelectedSheet('__all__');
@@ -182,7 +180,7 @@ export default function FileConverterTool() {
     if (!detected) {
       setTarget(null);
       setError(
-        `Unsupported format for "${incoming.name}". Try PDF, Word (.docx), Excel (.xlsx), CSV, TSV, JSON, YAML, Markdown, HTML, TXT, image, audio, or video.`,
+        `Unsupported format for "${incoming.name}". Try PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx/.xls), CSV, TSV, JSON, YAML, Markdown, HTML, TXT, image, audio, or video.`,
       );
       return;
     }
@@ -201,7 +199,7 @@ export default function FileConverterTool() {
     setPhase('process');
 
     const effectiveSheet =
-      sourceFormat === 'xlsx' && sheetNames.length > 1
+      (sourceFormat === 'xlsx' || sourceFormat === 'xls') && sheetNames.length > 1
         ? MULTI_SHEET_TARGETS.has(activeTarget)
           ? selectedSheet
           : selectedSheet === '__all__'
@@ -275,6 +273,7 @@ export default function FileConverterTool() {
     (activeTarget === 'txt' ||
       activeTarget === 'md' ||
       activeTarget === 'xlsx' ||
+      activeTarget === 'pptx' ||
       ((activeTarget === 'docx' || activeTarget === 'html') &&
         effectiveFidelity === 'editable'));
   const notice =
@@ -338,7 +337,7 @@ export default function FileConverterTool() {
 
           {sourceFormat && targetOptions.length > 0 && (
             <>
-              {sourceFormat === 'xlsx' && sheetNames.length > 1 && (
+              {(sourceFormat === 'xlsx' || sourceFormat === 'xls') && sheetNames.length > 1 && (
                 <label className="block max-w-sm space-y-1.5 text-sm">
                   <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
                     Excel sheet
@@ -410,29 +409,38 @@ export default function FileConverterTool() {
                     Conversion mode
                   </span>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {(sourceFormat === 'pdf' && activeTarget === 'docx'
+                    {(sourceFormat === 'pdf'
                       ? ([
                           {
                             id: 'editable' as const,
-                            label: 'Editable 1:1 Word (Recommended)',
-                            desc: 'Preserves layout, tables & text; OCR for scans',
+                            label:
+                              activeTarget === 'docx'
+                                ? 'Editable 1:1 Word (Recommended)'
+                                : 'Editable Layout (Recommended)',
+                            desc:
+                              activeTarget === 'docx'
+                                ? 'Preserves layout, tables & text; OCR for scans'
+                                : 'Semantic HTML with tables, columns & links',
                           },
                           {
-                            id: 'exact' as const,
+                            id: 'snapshot' as const,
                             label: 'Visual Page Snapshot (Image)',
-                            desc: 'Pixel-identical page image inside Word',
+                            desc:
+                              activeTarget === 'docx'
+                                ? 'Pixel-identical page image inside Word'
+                                : 'Pixel-identical page image inside HTML',
                           },
                         ] as const)
                       : ([
                           {
                             id: 'exact' as const,
                             label: '1:1 Exact Layout',
-                            desc: 'Matches original layout, pages & styling',
+                            desc: 'Selectable vector PDF with fonts, tables & links',
                           },
                           {
-                            id: 'editable' as const,
-                            label: 'Compact / Reflowable Text',
-                            desc: 'Extracts editable headings, text & tables',
+                            id: 'snapshot' as const,
+                            label: 'Visual Page Snapshot (Image)',
+                            desc: 'Raster page capture for complex CSS/WordArt',
                           },
                         ] as const)
                     ).map((modeOpt) => {

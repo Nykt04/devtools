@@ -1,7 +1,9 @@
 export type FileFormat =
   | 'pdf'
   | 'docx'
+  | 'pptx'
   | 'xlsx'
+  | 'xls'
   | 'csv'
   | 'tsv'
   | 'json'
@@ -54,6 +56,14 @@ export const FORMAT_INFO: Record<FileFormat, FormatInfo> = {
     category: 'Document',
     shortDesc: 'Microsoft Word document',
   },
+  pptx: {
+    id: 'pptx',
+    label: 'PowerPoint (.pptx)',
+    ext: '.pptx',
+    mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    category: 'Document',
+    shortDesc: 'Microsoft PowerPoint deck',
+  },
   xlsx: {
     id: 'xlsx',
     label: 'Excel (.xlsx)',
@@ -61,6 +71,14 @@ export const FORMAT_INFO: Record<FileFormat, FormatInfo> = {
     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     category: 'Spreadsheet & Data',
     shortDesc: 'Microsoft Excel workbook',
+  },
+  xls: {
+    id: 'xls',
+    label: 'Excel 97-2003 (.xls)',
+    ext: '.xls',
+    mime: 'application/vnd.ms-excel',
+    category: 'Spreadsheet & Data',
+    shortDesc: 'Legacy Excel workbook',
   },
   csv: {
     id: 'csv',
@@ -249,9 +267,11 @@ export const FORMAT_INFO: Record<FileFormat, FormatInfo> = {
 };
 
 export const TARGET_FORMATS: Record<FileFormat, FileFormat[]> = {
-  pdf: ['docx', 'xlsx', 'txt', 'md', 'html', 'png', 'jpg', 'webp'],
+  pdf: ['docx', 'xlsx', 'pptx', 'txt', 'md', 'html', 'png', 'jpg', 'webp'],
   docx: ['pdf', 'html', 'md', 'txt'],
+  pptx: ['pdf', 'docx', 'html', 'md', 'txt'],
   xlsx: ['csv', 'tsv', 'json', 'yaml', 'html', 'md', 'pdf', 'docx', 'txt'],
+  xls: ['xlsx', 'pdf', 'csv', 'tsv', 'json', 'yaml', 'html', 'md', 'docx', 'txt'],
   csv: ['xlsx', 'json', 'tsv', 'yaml', 'html', 'md', 'pdf', 'docx'],
   tsv: ['xlsx', 'csv', 'json', 'yaml', 'html', 'md', 'pdf', 'docx'],
   json: ['yaml', 'xlsx', 'csv', 'tsv', 'html', 'md', 'pdf', 'docx', 'txt'],
@@ -280,7 +300,9 @@ export const TARGET_FORMATS: Record<FileFormat, FileFormat[]> = {
 const EXT_ALIAS: Record<string, FileFormat> = {
   '.pdf': 'pdf',
   '.docx': 'docx',
+  '.pptx': 'pptx',
   '.xlsx': 'xlsx',
+  '.xls': 'xls',
   '.csv': 'csv',
   '.tsv': 'tsv',
   '.json': 'json',
@@ -314,7 +336,9 @@ const EXT_ALIAS: Record<string, FileFormat> = {
 const MIME_ALIAS: Record<string, FileFormat> = {
   'application/pdf': 'pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-excel': 'xls',
   'text/csv': 'csv',
   'text/tab-separated-values': 'tsv',
   'application/json': 'json',

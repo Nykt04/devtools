@@ -3,7 +3,10 @@
   "version": "1.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "postinstall": "node scripts/copy-pdf-assets.mjs",
+    "predev": "node scripts/copy-pdf-assets.mjs",
+    "prebuild": "node scripts/copy-pdf-assets.mjs",
+    "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
@@ -11,6 +14,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@cantoo/fontkit": "^2.0.12",
+    "@e965/xlsx": "^0.20.3",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
     "@imgly/background-removal": "^1.7.0",
@@ -27,6 +32,7 @@
     "next": "16.5.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.6.205",
+    "pptxgenjs": "^4.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "read-excel-file": "^9.3.24",

@@ -6,6 +6,7 @@ import {
   type PdfPageLayout,
 } from './pdf-layout';
 import type { PdfBorderEdge, PdfDetectedTable, PdfTableCell } from './pdf-table-detector';
+import { enhanceXlsxPrintAndFreezeXml } from './tabular';
 
 const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
 
@@ -283,6 +284,16 @@ export async function pdfToEditableXlsx(
       : writeXlsxFile(sheets as unknown as Parameters<typeof writeXlsxFile>[0]);
 
   const outBuf = await writer.toArrayBuffer();
+  const enhanced = enhanceXlsxPrintAndFreezeXml(
+    new Uint8Array(outBuf),
+    stitchedTables.length > 0
+      ? stitchedTables.map((t) => ({
+          orientation: t.colCount > 6 ? 'landscape' : 'portrait',
+          freezeHeader: t.rowCount > 1,
+          rowHeightsPt: t.rowHeightsPt,
+        }))
+      : layout.pages.map(() => ({ orientation: 'portrait' as const, freezeHeader: false })),
+  );
   onProgress?.(1, 'process');
-  return new Uint8Array(outBuf);
+  return enhanced;
 }

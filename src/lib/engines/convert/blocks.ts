@@ -22,8 +22,13 @@ export type InlineRun = {
   text: string;
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
   code?: boolean;
+  fontFamily?: string;
+  fontSizePt?: number;
   colorHex?: string;
+  href?: string;
 };
 
 export type DocBlock =

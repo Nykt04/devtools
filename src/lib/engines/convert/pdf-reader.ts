@@ -2,22 +2,12 @@ import { zip } from 'fflate';
 import { replaceExt } from '@/lib/file-utils';
 import { throwIfAborted, type EngineResult, type ProgressCallback } from '../types';
 import type { DocBlock, InlineRun } from './blocks';
+import { loadPdfJs, openPdfDocument } from './pdfjs-loader';
 
-export async function loadPdfJs() {
-  if (typeof window !== 'undefined') {
-    const pdfjs = await import('pdfjs-dist');
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/build/pdf.worker.min.mjs',
-      import.meta.url,
-    ).toString();
-    return pdfjs;
-  }
-  // Node fallback for unit tests (Vitest)
-  const pdfjs = await import(/* webpackIgnore: true */ 'pdfjs-dist/legacy/build/pdf.mjs');
-  return pdfjs;
-}
+export { loadPdfJs };
 
 export type DocFontFamily = string;
+export type PdfPointNormalizer = (x: number, y: number) => { x: number; y: number };
 
 export interface PositionedSpan {
   text: string;
@@ -27,8 +17,11 @@ export interface PositionedSpan {
   width: number;
   bold: boolean;
   italic: boolean;
+  underline?: boolean;
+  strike?: boolean;
   fontFamily: DocFontFamily;
   colorHex?: string;
+  href?: string;
 }
 
 export interface LineCell {
@@ -51,20 +44,57 @@ export interface TextLine {
   fontFamily: DocFontFamily;
 }
 
+export function createPdfPointNormalizer(
+  view: readonly number[] | undefined,
+  rotate = 0,
+): PdfPointNormalizer {
+  const vx0 = view?.[0] ?? 0;
+  const vy0 = view?.[1] ?? 0;
+  const vx1 = view?.[2] ?? 595.28;
+  const vy1 = view?.[3] ?? 841.89;
+  const normRot = ((rotate % 360) + 360) % 360;
+
+  return (rawX: number, rawY: number) => {
+    if (normRot === 90) {
+      return { x: rawY - vy0, y: vx1 - rawX };
+    }
+    if (normRot === 180) {
+      return { x: vx1 - rawX, y: vy1 - rawY };
+    }
+    if (normRot === 270) {
+      return { x: vy1 - rawY, y: rawX - vx0 };
+    }
+    return { x: rawX - vx0, y: rawY - vy0 };
+  };
+}
+
 function appendRun(
   runs: InlineRun[],
   text: string,
   bold: boolean,
   italic: boolean,
   colorHex?: string,
+  extra?: {
+    underline?: boolean;
+    strike?: boolean;
+    fontFamily?: string;
+    fontSizePt?: number;
+    href?: string;
+  },
 ): void {
   if (!text) return;
   const prev = runs[runs.length - 1];
+  const roundedSize = extra?.fontSizePt ? Math.round(extra.fontSizePt * 2) / 2 : undefined;
   if (
     prev &&
     !!prev.bold === bold &&
     !!prev.italic === italic &&
-    (prev.colorHex ?? undefined) === (colorHex ?? undefined)
+    !!prev.underline === !!extra?.underline &&
+    !!prev.strike === !!extra?.strike &&
+    (prev.colorHex ?? undefined) === (colorHex ?? undefined) &&
+    (prev.fontFamily ?? undefined) === (extra?.fontFamily ?? undefined) &&
+    (prev.fontSizePt ?? undefined) === roundedSize &&
+    (prev.href ?? undefined) === (extra?.href ?? undefined)
   ) {
     prev.text += text;
   } else {
@@ -72,7 +102,12 @@ function appendRun(
       text,
       ...(bold ? { bold: true } : {}),
       ...(italic ? { italic: true } : {}),
+      ...(extra?.underline ? { underline: true } : {}),
+      ...(extra?.strike ? { strike: true } : {}),
+      ...(extra?.fontFamily ? { fontFamily: extra.fontFamily } : {}),
+      ...(roundedSize ? { fontSizePt: roundedSize } : {}),
       ...(colorHex ? { colorHex } : {}),
+      ...(extra?.href ? { href: extra.href } : {}),
     });
   }
 }
@@ -115,10 +150,13 @@ export function detectFontStyle(
   };
 }
 
-export function extractSpansFromTextContent(textContent: {
-  items: unknown[];
-  styles?: Record<string, { fontFamily?: string }>;
-}): PositionedSpan[] {
+export function extractSpansFromTextContent(
+  textContent: {
+    items: unknown[];
+    styles?: Record<string, { fontFamily?: string }>;
+  },
+  normalizer?: PdfPointNormalizer,
+): PositionedSpan[] {
   const spans: PositionedSpan[] = [];
   const styles = textContent.styles;
 
@@ -136,14 +174,30 @@ export function extractSpansFromTextContent(textContent: {
     // Skip synthetic whitespace-only items emitted by pdfjs between distant columns
     if (!text.trim()) continue;
 
-    const x = item.transform[4] ?? 0;
-    const y = item.transform[5] ?? 0;
+    const rawX = item.transform[4] ?? 0;
+    const rawY = item.transform[5] ?? 0;
     const height = Math.max(
       6,
       Math.abs(item.height || Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0) || 11),
     );
-    const width = Math.max(0, item.width ?? 0);
+    const rawW = Math.max(0, item.width ?? 0);
     const { bold, italic, fontFamily } = detectFontStyle(item.fontName, styles);
+
+    let x = rawX;
+    let y = rawY;
+    let width = rawW;
+    if (normalizer) {
+      const a = item.transform[0] ?? 1;
+      const b = item.transform[1] ?? 0;
+      const dirLen = Math.hypot(a, b) || 1;
+      const endRawX = rawX + (a / dirLen) * rawW;
+      const endRawY = rawY + (b / dirLen) * rawW;
+      const p0 = normalizer(rawX, rawY);
+      const p1 = normalizer(endRawX, endRawY);
+      x = Math.min(p0.x, p1.x);
+      y = p0.y;
+      width = Math.max(0, Math.abs(p1.x - p0.x) || rawW);
+    }
 
     spans.push({ text, x, y, height, width, bold, italic, fontFamily });
   }
@@ -205,6 +259,13 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
           span.bold,
           span.italic,
           span.colorHex,
+          {
+            underline: span.underline,
+            strike: span.strike,
+            fontFamily: span.fontFamily,
+            fontSizePt: span.height,
+            href: span.href,
+          },
         );
         continue;
       }
@@ -227,6 +288,13 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
           span.bold,
           span.italic,
           span.colorHex,
+          {
+            underline: span.underline,
+            strike: span.strike,
+            fontFamily: span.fontFamily,
+            fontSizePt: span.height,
+            href: span.href,
+          },
         );
       } else {
         const needsSpace =
@@ -236,7 +304,13 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
           gap > span.height * 0.25;
         const piece = (needsSpace ? ' ' : '') + trimmedSpan;
         currentCell.text += piece;
-        appendRun(currentCell.runs, piece, span.bold, span.italic, span.colorHex);
+        appendRun(currentCell.runs, piece, span.bold, span.italic, span.colorHex, {
+          underline: span.underline,
+          strike: span.strike,
+          fontFamily: span.fontFamily,
+          fontSizePt: span.height,
+          href: span.href,
+        });
         currentCell.endX = Math.max(currentCell.endX, span.x + span.width);
         currentCell.height = Math.max(currentCell.height, span.height);
       }
@@ -253,7 +327,13 @@ export function groupItemsIntoLines(spansInput: PositionedSpan[]): TextLine[] {
     for (let i = 0; i < cells.length; i++) {
       if (i > 0) appendRun(fullRuns, ' ', false, false);
       for (const r of cells[i].runs) {
-        appendRun(fullRuns, r.text, !!r.bold, !!r.italic, r.colorHex);
+        appendRun(fullRuns, r.text, !!r.bold, !!r.italic, r.colorHex, {
+          underline: r.underline,
+          strike: r.strike,
+          fontFamily: r.fontFamily,
+          fontSizePt: r.fontSizePt,
+          href: r.href,
+        });
       }
     }
     const text = cells.map((c) => c.text).join(' ').replace(/\s+/g, ' ').trim();
@@ -331,13 +411,7 @@ export async function pdfToBlocks(
   throwIfAborted(signal);
   onProgress?.(0.05, 'process');
 
-  const pdfjs = await loadPdfJs();
-  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
-  try {
-    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-  } catch {
-    throw new Error('This PDF is password-protected or corrupted.');
-  }
+  const { doc } = await openPdfDocument(buffer);
 
   const totalPages = doc.numPages;
   const blocks: DocBlock[] = [];
@@ -349,9 +423,11 @@ export async function pdfToBlocks(
       throwIfAborted(signal);
       const page = await doc.getPage(pageNum);
       try {
+        const normalizer = createPdfPointNormalizer(page.view, page.rotate);
         const textContent = await page.getTextContent();
         const spans = extractSpansFromTextContent(
           textContent as { items: unknown[]; styles?: Record<string, { fontFamily?: string }> },
+          normalizer,
         );
         let lines = groupItemsIntoLines(spans);
 
@@ -498,16 +574,10 @@ export async function pdfToImages(
   throwIfAborted(signal);
   onProgress?.(0.05, 'process');
 
-  const pdfjs = await loadPdfJs();
   const buffer = await file.arrayBuffer();
   throwIfAborted(signal);
 
-  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
-  try {
-    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-  } catch {
-    throw new Error('This PDF is password-protected or corrupted.');
-  }
+  const { doc } = await openPdfDocument(buffer);
 
   const mimeMap = {
     png: 'image/png',
