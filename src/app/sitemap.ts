@@ -1,20 +1,21 @@
 import type { MetadataRoute } from 'next';
+import { getSiteUrl } from '@/lib/brand';
 import { tools } from '@/tools/registry';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(
-    /\/+$/,
-    '',
-  );
+  const baseUrl = getSiteUrl();
+  const lastModified = new Date();
 
   return [
     {
       url: `${baseUrl}/`,
+      lastModified,
       changeFrequency: 'weekly',
       priority: 1,
     },
     ...tools.map((tool) => ({
       url: `${baseUrl}/tools/${tool.slug}`,
+      lastModified,
       changeFrequency: 'weekly' as const,
       priority: 0.9,
     })),

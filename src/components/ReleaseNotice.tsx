@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
 import {
@@ -64,9 +64,8 @@ export function ReleaseNotice() {
   }, []);
 
   const visible = forceOpen || seenVersion !== APP_VERSION;
-  if (!visible) return null;
 
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     try {
       window.localStorage.setItem(RELEASE_STORAGE_KEY, APP_VERSION);
     } catch {
@@ -74,54 +73,78 @@ export function ReleaseNotice() {
     }
     setForceOpen(false);
     window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dismiss();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visible, dismiss]);
+
+  if (!visible) return null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
-      <aside
-        role="region"
-        aria-label={`Release notice v${APP_VERSION}`}
-        className="nb-card min-w-0 space-y-3 border-l-[8px] border-l-nb-accent p-4 sm:p-5"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) dismiss();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="release-notice-title"
+        className="nb-card max-h-[85vh] w-full max-w-xl min-w-0 space-y-4 overflow-y-auto border-t-[8px] border-t-nb-accent bg-nb-surface p-5 sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <span className="nb-tag shrink-0 !bg-nb-accent font-mono !text-black">
               v{APP_VERSION}
             </span>
-            <h2 className="min-w-0 text-sm font-black text-nb-ink sm:text-base">
-              What&apos;s new in {BRAND.name} v{APP_VERSION} — {RELEASE_TITLE}
+            <h2
+              id="release-notice-title"
+              className="min-w-0 text-base font-black text-nb-ink sm:text-lg"
+            >
+              What&apos;s new in {BRAND.name} v{APP_VERSION}
             </h2>
           </div>
 
           <button
             type="button"
             onClick={dismiss}
-            aria-label="Dismiss version notice"
-            className="shrink-0 border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-black"
+            aria-label="Close update notice"
+            className="shrink-0 cursor-pointer border-2 border-nb-ink bg-nb-bg p-1.5 text-nb-ink hover:bg-nb-accent hover:text-black"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <ul className="list-disc space-y-1 pl-5 text-xs font-semibold text-nb-ink sm:text-sm">
+        <p className="text-xs font-extrabold uppercase tracking-wide text-nb-muted">
+          {RELEASE_TITLE}
+        </p>
+
+        <ul className="list-disc space-y-2 pl-5 text-xs font-semibold leading-relaxed text-nb-ink sm:text-sm">
           {RELEASE_NOTES.map((note) => (
             <li key={note}>{note}</li>
           ))}
         </ul>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t-[2px] border-nb-ink pt-2.5">
-          <span className="font-mono text-xs font-bold text-nb-ink">
-            Released {RELEASE_DATE}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-[2px] border-nb-ink pt-3">
+          <span className="font-mono text-xs font-bold text-nb-muted">
+            Version {APP_VERSION} • Released {RELEASE_DATE}
           </span>
           <button
             type="button"
             onClick={dismiss}
-            className="nb-btn nb-btn-primary !px-3.5 !py-1.5 text-xs"
+            className="nb-btn nb-btn-primary !px-4 !py-1.5 text-xs"
           >
             Got it
           </button>
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

@@ -505,22 +505,24 @@ describe('High-fidelity bidirectional conversion suite', () => {
   it('positions table rows overflowing a 2-column break into Column 1 instead of overlapping Column 0', async () => {
     const border = { style: 'solid' as const, widthPt: 0.5, colorHex: 'CBD5E1' };
     const borders = { top: border, right: border, bottom: border, left: border };
-    const makeRow = (label: string, value: string, isHeader = false) => ({
+    const makeRow = (rowIdx: number, label: string, value: string, isHeader = false) => ({
       isHeader,
       cells: [
         {
+          row: rowIdx,
           col: 0,
           colSpan: 1,
           rowSpan: 1,
           borders,
-          paragraphs: [{ runs: [{ text: label, bold: isHeader }] }],
+          paragraphs: [{ type: 'paragraph' as const, runs: [{ text: label, bold: isHeader }] }],
         },
         {
+          row: rowIdx,
           col: 1,
           colSpan: 1,
           rowSpan: 1,
           borders,
-          paragraphs: [{ runs: [{ text: value, bold: isHeader }] }],
+          paragraphs: [{ type: 'paragraph' as const, runs: [{ text: value, bold: isHeader }] }],
         },
       ],
     });
@@ -543,12 +545,12 @@ describe('High-fidelity bidirectional conversion suite', () => {
               colWidthsPt: [120, 120],
               repeatHeaderRows: 1,
               rows: [
-                makeRow('HDR_COL', 'HDR_VAL', true),
-                makeRow('ROW_1', 'VAL_1'),
-                makeRow('ROW_2', 'VAL_2'),
-                makeRow('ROW_3', 'VAL_3'),
-                makeRow('ROW_4', 'VAL_4'),
-                makeRow('OVERFLOW_ROW_5', 'OVERFLOW_VAL_5'),
+                makeRow(0, 'HDR_COL', 'HDR_VAL', true),
+                makeRow(1, 'ROW_1', 'VAL_1'),
+                makeRow(2, 'ROW_2', 'VAL_2'),
+                makeRow(3, 'ROW_3', 'VAL_3'),
+                makeRow(4, 'ROW_4', 'VAL_4'),
+                makeRow(5, 'OVERFLOW_ROW_5', 'OVERFLOW_VAL_5'),
               ],
             },
           ],
@@ -561,7 +563,7 @@ describe('High-fidelity bidirectional conversion suite', () => {
       const page = await doc.getPage(1);
       const tc = await page.getTextContent();
       const items = tc.items.filter(
-        (it): it is { str: string; transform: number[] } =>
+        (it): it is typeof it & { str: string; transform: number[] } =>
           typeof it === 'object' && it !== null && 'str' in it && 'transform' in it,
       );
       const col0Item = items.find((it) => it.str.includes('COL0_LINE_0'));
@@ -579,12 +581,13 @@ describe('High-fidelity bidirectional conversion suite', () => {
   it('preserves 2-column DOCX layout without fake tables when a PDF column contains a bordered table', async () => {
     const border = { style: 'solid' as const, widthPt: 0.6, colorHex: 'CBD5E1' };
     const borders = { top: border, right: border, bottom: border, left: border };
-    const makeCell = (col: number, text: string, bold = false) => ({
+    const makeCell = (row: number, col: number, text: string, bold = false) => ({
+      row,
       col,
       colSpan: 1,
       rowSpan: 1,
       borders,
-      paragraphs: [{ runs: [{ text, bold }] }],
+      paragraphs: [{ type: 'paragraph' as const, runs: [{ text, bold }] }],
     });
 
     const pdfBytes = await renderStyledDocumentToPdf({
@@ -608,23 +611,23 @@ describe('High-fidelity bidirectional conversion suite', () => {
                 {
                   isHeader: true,
                   cells: [
-                    makeCell(0, 'Law', true),
-                    makeCell(1, 'Formula', true),
-                    makeCell(2, 'Example', true),
+                    makeCell(0, 0, 'Law', true),
+                    makeCell(0, 1, 'Formula', true),
+                    makeCell(0, 2, 'Example', true),
                   ],
                 },
                 {
                   cells: [
-                    makeCell(0, 'Product'),
-                    makeCell(1, 'a^x * a^y'),
-                    makeCell(2, '2^3 * 2^2'),
+                    makeCell(1, 0, 'Product'),
+                    makeCell(1, 1, 'a^x * a^y'),
+                    makeCell(1, 2, '2^3 * 2^2'),
                   ],
                 },
                 {
                   cells: [
-                    makeCell(0, 'Quotient'),
-                    makeCell(1, 'a^x / a^y'),
-                    makeCell(2, '2^5 / 2^2'),
+                    makeCell(2, 0, 'Quotient'),
+                    makeCell(2, 1, 'a^x / a^y'),
+                    makeCell(2, 2, '2^5 / 2^2'),
                   ],
                 },
               ],

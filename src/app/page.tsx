@@ -3,15 +3,46 @@ import { ArrowDown } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { ToolIcon } from '@/components/ToolIcon';
 import { UniversalDropzone } from '@/components/UniversalDropzone';
-import { BRAND } from '@/lib/brand';
+import { BRAND, getSiteUrl } from '@/lib/brand';
 import { APP_VERSION } from '@/lib/release';
 import { tools, type ToolCategory } from '@/tools/registry';
 
 const CATEGORIES: ToolCategory[] = ['Image', 'Video', 'PDF', 'Files'];
 
 export default function HomePage() {
+  const siteUrl = getSiteUrl();
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        name: BRAND.name,
+        url: `${siteUrl}/`,
+        description: BRAND.tagline,
+      },
+      {
+        '@type': 'SoftwareApplication',
+        name: BRAND.name,
+        url: `${siteUrl}/`,
+        applicationCategory: 'UtilitiesApplication',
+        operatingSystem: 'Any',
+        browserRequirements: 'Requires a modern web browser with JavaScript enabled.',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+        featureList: tools.map((t) => `${t.name}: ${t.tagline}`),
+      },
+    ],
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 sm:space-y-14 sm:px-6 sm:py-14">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+      />
       <section className="mx-auto max-w-3xl space-y-5 text-center">
         <div className="flex justify-center">
           <Logo size={64} asButton />

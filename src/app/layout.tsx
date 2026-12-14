@@ -5,7 +5,7 @@ import { Header } from '@/components/Header';
 import { CommandPalette } from '@/components/CommandPalette';
 import { LogoSplash } from '@/components/LogoSplash';
 import { ReleaseNotice, ReleaseVersionTrigger } from '@/components/ReleaseNotice';
-import { BRAND } from '@/lib/brand';
+import { BRAND, getSiteUrl } from '@/lib/brand';
 
 const spaceGrotesk = Space_Grotesk({
   variable: '--font-space-grotesk',
@@ -17,13 +17,59 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
+const SITE_DESCRIPTION =
+  'Convert PDF to Word, Excel, PowerPoint, JPG, or PDF/A, compress images and videos, remove backgrounds, merge PDFs, and manage ZIPs 100% locally in your browser with zero uploads.';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
   title: {
     default: `${BRAND.name} — ${BRAND.tagline}`,
     template: `%s | ${BRAND.name}`,
   },
-  description:
-    'Compress images, remove backgrounds, shrink videos, merge or compress PDFs, and create ZIP archives 100% locally in your browser. Zero uploads.',
+  description: SITE_DESCRIPTION,
+  keywords: [
+    'free online file converter',
+    'pdf to word',
+    'word to pdf',
+    'pdf to excel',
+    'pdf to powerpoint',
+    'pdf to jpg',
+    'pdf to pdf/a',
+    'local browser file tools',
+    'private file converter',
+    'image compressor',
+    'background remover',
+    'video compressor',
+    'pdf merge',
+    'pdf compressor',
+    'zip compressor',
+  ],
+  alternates: {
+    canonical: '/',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: '/',
+    siteName: BRAND.name,
+    title: `${BRAND.name} — ${BRAND.tagline}`,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${BRAND.name} — ${BRAND.tagline}`,
+    description: SITE_DESCRIPTION,
+  },
   manifest: '/manifest.webmanifest',
 };
 

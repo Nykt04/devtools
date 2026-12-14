@@ -1,0 +1,16 @@
+# DevTools
+
+> Free, private file conversion and media utility suite that runs 100% locally in your web browser with zero server uploads and full offline PWA support.
+
+## Core Architecture
+- Every file operation (document conversion, OCR, image/video compression, AI background removal, PDF merge/compression, ZIP archiving) runs locally in browser memory via JavaScript, WebAssembly, Canvas, and Web APIs.
+- No accounts, no file uploads, no watermarks, and no external API calls carrying user file data.
+
+## Tools
+- [Universal File Converter](/tools/file-converter): Batch convert PDF ↔ Word (.docx), PowerPoint (.pptx), Excel (.xlsx/.xls), PDF/A (1b/2b/3b), CSV, TSV, JSON, YAML, Markdown, HTML, images (PNG/JPG/WebP/AVIF/GIF/BMP), and audio/video (FFmpeg WASM) with multi-language local OCR.
+- [Image Compressor & Converter](/tools/image-compressor): Shrink and convert PNG, JPEG, WebP, and AVIF images locally.
+- [Background Remover](/tools/background-remover): Remove image backgrounds on-device using local AI segmentation.
+- [Video Compressor](/tools/video-compressor): Reduce MP4, MOV, WebM, MKV, and AVI video sizes locally with FFmpeg WebAssembly.
+- [PDF Compressor](/tools/pdf-compressor): Compress oversized PDF files locally with balanced or strong presets.
+- [PDF Merge](/tools/pdf-merge): Combine and reorder multiple PDF documents losslessly in browser memory.
+- [ZIP & File Compressor](/tools/zip-compressor): Create or extract ZIP archives offline in your browser.
