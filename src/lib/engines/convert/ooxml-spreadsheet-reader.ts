@@ -21,6 +21,7 @@ import {
   parseXml,
   type XmlNode,
 } from './ooxml-xml';
+import type { PageOrientationOption } from './options';
 import { parseChartXml, renderChartDataToPng } from './spreadsheet-chart';
 import {
   builtinNumFmt,
@@ -345,9 +346,15 @@ function extractSheetImagesAndCharts(
   return out;
 }
 
+interface SpreadsheetLayoutOverrides {
+  pageOrientation?: PageOrientationOption;
+  fitToWidth?: boolean;
+}
+
 function parseXlsxWorkbook(
   files: Record<string, Uint8Array>,
   sheetName?: string,
+  layoutOverrides?: SpreadsheetLayoutOverrides,
 ): StyledWorkbook {
   const wbBytes = files['xl/workbook.xml'];
   if (!wbBytes) throw new Error('This XLSX file is missing xl/workbook.xml.');
@@ -647,7 +654,7 @@ function parseXlsxWorkbook(
     const colWidthsPt = activeCols.map((origC, idx) => rawColWidths.get(origC) ?? autoWidths[idx]);
     const rowHeightsPt = activeRows.map((origR) => rowHeightMap.get(origR) ?? 18);
     const totalW = colWidthsPt.reduce((s, w) => s + w, 0);
-    const orientation: 'portrait' | 'landscape' =
+    const derivedOrientation: 'portrait' | 'landscape' =
       explicitOrient === 'landscape'
         ? 'landscape'
         : explicitOrient === 'portrait'
@@ -655,6 +662,13 @@ function parseXlsxWorkbook(
           : totalW > 480 || activeCols.length > 5
             ? 'landscape'
             : 'portrait';
+    const orientation: 'portrait' | 'landscape' =
+      layoutOverrides?.pageOrientation === 'portrait' ||
+      layoutOverrides?.pageOrientation === 'landscape'
+        ? layoutOverrides.pageOrientation
+        : derivedOrientation;
+
+    const derivedFitToPageWidth = fitToPage ? fitToWidth !== 0 : activeCols.length <= 12;
 
     sheets.push({
       name,
@@ -666,7 +680,10 @@ function parseXlsxWorkbook(
       plainRows,
       showGridLines,
       orientation,
-      fitToPageWidth: fitToPage ? fitToWidth !== 0 : activeCols.length <= 12,
+      fitToPageWidth:
+        layoutOverrides?.fitToWidth !== undefined
+          ? layoutOverrides.fitToWidth
+          : derivedFitToPageWidth,
       frozenRows,
       frozenCols,
       marginsPt,
@@ -681,6 +698,7 @@ function parseXlsxWorkbook(
 async function parseLegacyXlsWorkbook(
   bytes: Uint8Array,
   sheetName?: string,
+  layoutOverrides?: SpreadsheetLayoutOverrides,
 ): Promise<StyledWorkbook> {
   const XLSX = await import('@e965/xlsx');
   const wb = XLSX.read(bytes, { type: 'array', cellNF: true, cellFormula: true, raw: false });
@@ -759,6 +777,14 @@ async function parseLegacyXlsWorkbook(
       }
     }
 
+    const derivedOrientation: 'portrait' | 'landscape' =
+      colCount > 5 ? 'landscape' : 'portrait';
+    const orientation: 'portrait' | 'landscape' =
+      layoutOverrides?.pageOrientation === 'portrait' ||
+      layoutOverrides?.pageOrientation === 'landscape'
+        ? layoutOverrides.pageOrientation
+        : derivedOrientation;
+
     sheets.push({
       name,
       rowCount,
@@ -768,8 +794,9 @@ async function parseLegacyXlsWorkbook(
       cells,
       plainRows,
       showGridLines: true,
-      orientation: colCount > 5 ? 'landscape' : 'portrait',
-      fitToPageWidth: colCount <= 12,
+      orientation,
+      fitToPageWidth:
+        layoutOverrides?.fitToWidth !== undefined ? layoutOverrides.fitToWidth : colCount <= 12,
       frozenRows: 1,
       frozenCols: 0,
       marginsPt: { top: 36, right: 28, bottom: 36, left: 28 },
@@ -782,12 +809,21 @@ async function parseLegacyXlsWorkbook(
 
 export async function readSpreadsheetWorkbook(
   buffer: ArrayBuffer,
-  options: { sheetName?: string; formatHint?: 'xlsx' | 'xls' } = {},
+  options: {
+    sheetName?: string;
+    formatHint?: 'xlsx' | 'xls';
+    pageOrientation?: PageOrientationOption;
+    fitToWidth?: boolean;
+  } = {},
 ): Promise<StyledWorkbook> {
   const bytes = new Uint8Array(buffer);
   const kind = inspectOfficeContainer(bytes, options.formatHint ?? 'xlsx');
+  const layoutOverrides: SpreadsheetLayoutOverrides = {
+    pageOrientation: options.pageOrientation,
+    fitToWidth: options.fitToWidth,
+  };
   if (kind === 'ole2') {
-    return parseLegacyXlsWorkbook(bytes, options.sheetName);
+    return parseLegacyXlsWorkbook(bytes, options.sheetName, layoutOverrides);
   }
   let files: Record<string, Uint8Array>;
   try {
@@ -795,7 +831,7 @@ export async function readSpreadsheetWorkbook(
   } catch {
     throw new Error('This XLSX file appears corrupted or invalid.');
   }
-  return parseXlsxWorkbook(files, options.sheetName);
+  return parseXlsxWorkbook(files, options.sheetName, layoutOverrides);
 }
 
 export async function getSpreadsheetSheetNames(
@@ -810,11 +846,31 @@ export function workbookToTableSheets(wb: StyledWorkbook): TableSheet[] {
   return wb.sheets.map((s) => ({ name: s.name, rows: s.plainRows }));
 }
 
-export function workbookToStyledDocument(wb: StyledWorkbook, title?: string): StyledDocument {
+export interface WorkbookToStyledDocumentOptions {
+  title?: string;
+  pageOrientation?: PageOrientationOption;
+  fitToWidth?: boolean;
+}
+
+export function workbookToStyledDocument(
+  wb: StyledWorkbook,
+  titleOrOptions?: string | WorkbookToStyledDocumentOptions,
+): StyledDocument {
+  const opts: WorkbookToStyledDocumentOptions =
+    typeof titleOrOptions === 'string'
+      ? { title: titleOrOptions }
+      : titleOrOptions ?? {};
+
   const sections: DocumentSection[] = wb.sheets.map((sheet) => {
-    const isLandscape = sheet.orientation === 'landscape';
+    const resolvedOrientation: 'portrait' | 'landscape' =
+      opts.pageOrientation === 'portrait' || opts.pageOrientation === 'landscape'
+        ? opts.pageOrientation
+        : sheet.orientation;
+    const isLandscape = resolvedOrientation === 'landscape';
     const pageWidthPt = isLandscape ? 841.89 : 595.28;
     const pageHeightPt = isLandscape ? 595.28 : 841.89;
+    const fitToPageWidth =
+      opts.fitToWidth !== undefined ? opts.fitToWidth : sheet.fitToPageWidth;
 
     const cellsByRow: StyledTableCell[][] = Array.from({ length: sheet.rowCount }, () => []);
     for (const sc of sheet.cells) {
@@ -874,7 +930,7 @@ export function workbookToStyledDocument(wb: StyledWorkbook, title?: string): St
         colWidthsPt: sheet.colWidthsPt,
         rows,
         repeatHeaderRows: Math.max(1, sheet.frozenRows),
-        fitToPageWidth: sheet.fitToPageWidth ? 'always' : 'auto',
+        fitToPageWidth: fitToPageWidth ? 'always' : 'auto',
         frozenCols: sheet.frozenCols,
       });
     }
@@ -893,11 +949,11 @@ export function workbookToStyledDocument(wb: StyledWorkbook, title?: string): St
     return {
       pageWidthPt,
       pageHeightPt,
-      orientation: sheet.orientation,
+      orientation: resolvedOrientation,
       marginsPt: sheet.marginsPt,
       blocks,
     };
   });
 
-  return { title, sections };
+  return { title: opts.title, sections };
 }

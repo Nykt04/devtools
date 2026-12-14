@@ -463,14 +463,14 @@ async function renderTableBand(
   preparedRows: PreparedCell[][],
   rowHeights: number[],
   scale: number,
-  startX: number,
+  indent: number,
   signal?: AbortSignal,
 ): Promise<void> {
   const colSet = new Set(bandCols);
-  const colPositions: number[] = [];
-  let accX = startX;
+  const colOffsets: number[] = [];
+  let accX = 0;
   for (const w of bandWidths) {
-    colPositions.push(accX);
+    colOffsets.push(accX);
     accX += w;
   }
   const colToBandIdx = new Map<number, number>();
@@ -496,7 +496,7 @@ async function renderTableBand(
       const maxSpanR = Math.min(rowHeights.length, rIdx + c.rowSpan);
       for (let rr = rIdx; rr < maxSpanR; rr++) totalCellH += rowHeights[rr];
 
-      const x0 = colPositions[bStart];
+      const x0 = columnLeftX(cur) + indent + colOffsets[bStart];
       const yBottom = topY - totalCellH;
 
       if (c.fillHex) {
@@ -591,7 +591,6 @@ async function renderTableBlock(
   const availW = Math.max(60, cur.colWidth - indent);
   const naturalW = table.colWidthsPt.reduce((s, w) => s + w, 0) || availW;
   const rawScale = availW / naturalW;
-  const startX = columnLeftX(cur) + indent;
 
   if (rawScale >= 0.52 || table.fitToPageWidth === 'always' || table.colWidthsPt.length <= 2) {
     const scale = Math.min(1, rawScale);
@@ -607,7 +606,7 @@ async function renderTableBlock(
       prepared,
       rowHeights,
       scale,
-      startX,
+      indent,
       signal,
     );
     cur.cursorY -= table.spaceAfterPt ?? 8;
@@ -650,7 +649,7 @@ async function renderTableBlock(
       prepared,
       rowHeights,
       bandScale,
-      startX,
+      indent,
       signal,
     );
   }

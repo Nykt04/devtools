@@ -1,10 +1,10 @@
-import { zip } from 'fflate';
-import { replaceExt } from '@/lib/file-utils';
-import { throwIfAborted, type EngineResult, type ProgressCallback } from '../types';
+import { throwIfAborted, type ProgressCallback } from '../types';
 import type { DocBlock, InlineRun } from './blocks';
+import type { OcrLanguage, OcrMode } from './options';
 import { loadPdfJs, openPdfDocument } from './pdfjs-loader';
 
 export { loadPdfJs };
+export { pdfToImages } from './pdf-images';
 
 export type DocFontFamily = string;
 export type PdfPointNormalizer = (x: number, y: number) => { x: number; y: number };
@@ -405,9 +405,16 @@ export function estimateBodyHeight(lines: TextLine[]): number {
 
 export async function pdfToBlocks(
   buffer: ArrayBuffer,
-  options: { ocr?: boolean; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: {
+    ocr?: boolean;
+    ocrMode?: OcrMode;
+    ocrLanguage?: OcrLanguage;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
 ): Promise<DocBlock[]> {
-  const { ocr = true, signal, onProgress } = options;
+  const { ocr = true, ocrMode, ocrLanguage = 'eng', signal, onProgress } = options;
+  const effectiveOcrMode: OcrMode = ocrMode ?? (ocr === false ? 'off' : 'auto');
   throwIfAborted(signal);
   onProgress?.(0.05, 'process');
 
@@ -431,32 +438,35 @@ export async function pdfToBlocks(
         );
         let lines = groupItemsIntoLines(spans);
 
-        if (lines.length === 0 && typeof document !== 'undefined') {
-          // Scanned or image-only PDF page: render once, run local OCR if enabled
+        if ((effectiveOcrMode === 'force' || lines.length === 0) && typeof document !== 'undefined') {
+          // Scanned or image-only PDF page (or forced OCR): render once, run local OCR if enabled
           const origViewport = page.getViewport({ scale: 1 });
-          const renderScale = 2.0;
+          const maxDim = Math.max(1, origViewport.width, origViewport.height);
+          const renderScale = Math.min(2.0, 8192 / maxDim);
           const viewport = page.getViewport({ scale: renderScale });
           if (!scanCanvas) {
             scanCanvas = document.createElement('canvas');
             scanCtx = scanCanvas.getContext('2d');
           }
           if (scanCanvas && scanCtx) {
-            scanCanvas.width = Math.max(1, Math.floor(viewport.width));
-            scanCanvas.height = Math.max(1, Math.floor(viewport.height));
+            scanCanvas.width = Math.max(1, Math.min(8192, Math.floor(viewport.width)));
+            scanCanvas.height = Math.max(1, Math.min(8192, Math.floor(viewport.height)));
             scanCtx.fillStyle = '#ffffff';
             scanCtx.fillRect(0, 0, scanCanvas.width, scanCanvas.height);
             await page.render({ canvas: scanCanvas, canvasContext: scanCtx, viewport }).promise;
             throwIfAborted(signal);
 
-            if (ocr) {
+            if (effectiveOcrMode !== 'off') {
               const { ocrCanvasToSpans } = await import('./ocr');
               const ocrSpans = await ocrCanvasToSpans(
                 scanCanvas,
                 origViewport.height,
                 renderScale,
-                { signal, onProgress },
+                { language: ocrLanguage, signal, onProgress },
               );
-              lines = groupItemsIntoLines(ocrSpans);
+              if (effectiveOcrMode === 'force' || ocrSpans.length > 0) {
+                lines = groupItemsIntoLines(ocrSpans);
+              }
             }
 
             if (lines.length === 0) {
@@ -563,113 +573,4 @@ export async function pdfToBlocks(
   }
 
   return blocks;
-}
-
-export async function pdfToImages(
-  file: File,
-  format: 'png' | 'jpg' | 'webp',
-  options: { signal?: AbortSignal; onProgress?: ProgressCallback } = {},
-): Promise<EngineResult> {
-  const { signal, onProgress } = options;
-  throwIfAborted(signal);
-  onProgress?.(0.05, 'process');
-
-  const buffer = await file.arrayBuffer();
-  throwIfAborted(signal);
-
-  const { doc } = await openPdfDocument(buffer);
-
-  const mimeMap = {
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    webp: 'image/webp',
-  } as const;
-  const targetMime = mimeMap[format];
-  const ext = `.${format}`;
-  const totalPages = doc.numPages;
-
-  if (totalPages === 0) {
-    throw new Error('This PDF has no pages to convert.');
-  }
-
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Could not initialize 2D canvas context.');
-  }
-
-  const pageBlobs: Blob[] = [];
-  try {
-    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-      throwIfAborted(signal);
-      const page = await doc.getPage(pageNum);
-      try {
-        const viewport = page.getViewport({ scale: 2.0 });
-
-        canvas.width = Math.max(1, Math.floor(viewport.width));
-        canvas.height = Math.max(1, Math.floor(viewport.height));
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-        throwIfAborted(signal);
-
-        const blob = await new Promise<Blob>((resolve, reject) => {
-          canvas.toBlob(
-            (b) => (b ? resolve(b) : reject(new Error('Failed to encode PDF page image.'))),
-            targetMime,
-            0.92,
-          );
-        });
-
-        pageBlobs.push(blob);
-      } finally {
-        page.cleanup();
-      }
-      onProgress?.(0.05 + (pageNum / totalPages) * 0.85, 'process');
-    }
-  } finally {
-    await doc.destroy().catch(() => undefined);
-  }
-
-  if (pageBlobs.length === 1) {
-    onProgress?.(1, 'process');
-    return {
-      blob: pageBlobs[0],
-      filename: replaceExt(file.name, ext),
-      originalBytes: file.size,
-      outputBytes: pageBlobs[0].size,
-      engineLabel: `PDF → ${format.toUpperCase()}`,
-    };
-  }
-
-  const entries: Record<string, [Uint8Array, { level: 0 }]> = {};
-  for (let i = 0; i < pageBlobs.length; i++) {
-    throwIfAborted(signal);
-    const bytes = new Uint8Array(await pageBlobs[i].arrayBuffer());
-    entries[`page-${i + 1}${ext}`] = [bytes, { level: 0 }];
-  }
-
-  const zipped = await new Promise<Uint8Array>((resolve, reject) => {
-    zip(entries, (err, data) => {
-      if (err) reject(err);
-      else resolve(data);
-    });
-  });
-
-  throwIfAborted(signal);
-  onProgress?.(1, 'process');
-
-  const copy = new Uint8Array(zipped.byteLength);
-  copy.set(zipped);
-  const zipBlob = new Blob([copy.buffer], { type: 'application/zip' });
-  const zipName = replaceExt(file.name, '.zip').replace(/\.zip$/i, '-pages.zip');
-
-  return {
-    blob: zipBlob,
-    filename: zipName,
-    originalBytes: file.size,
-    outputBytes: zipBlob.size,
-    engineLabel: `PDF → ZIP (${pageBlobs.length} pages)`,
-  };
 }

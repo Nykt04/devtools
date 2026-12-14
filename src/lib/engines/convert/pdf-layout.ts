@@ -1,5 +1,6 @@
 import { throwIfAborted, type ProgressCallback } from '../types';
 import type { InlineRun } from './blocks';
+import type { OcrLanguage, OcrMode } from './options';
 import {
   DEFAULT_GRID_BORDER,
   inlineRunsToStyledRuns,
@@ -317,6 +318,43 @@ function detectRepeatedHeadersAndFooters(rawPages: RawExtractedPage[]): {
   return {
     headerKey: pickTopKey(headerCounts),
     footerKey: pickTopKey(footerCounts),
+  };
+}
+
+function geometrySpansAcrossSplit(
+  geometry: PdfPageGeometry,
+  splitXPt: number,
+  topBannerBottomYPt?: number,
+): boolean {
+  for (const l of geometry.lines) {
+    const midY = (l.y0 + l.y1) / 2;
+    if (topBannerBottomYPt !== undefined && midY > topBannerBottomYPt) continue;
+    const minX = Math.min(l.x0, l.x1);
+    const maxX = Math.max(l.x0, l.x1);
+    if (l.orientation === 'h' && minX < splitXPt - 4 && maxX > splitXPt + 4) {
+      return true;
+    }
+  }
+  for (const f of geometry.fills) {
+    const midY = (f.y0 + f.y1) / 2;
+    if (topBannerBottomYPt !== undefined && midY > topBannerBottomYPt) continue;
+    const minX = Math.min(f.x0, f.x1);
+    const maxX = Math.max(f.x0, f.x1);
+    if (minX < splitXPt - 4 && maxX > splitXPt + 4) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function filterGeometryForRegion(
+  geometry: PdfPageGeometry,
+  predicate: (cx: number, cy: number) => boolean,
+): PdfPageGeometry {
+  return {
+    ...geometry,
+    lines: geometry.lines.filter((l) => predicate((l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2)),
+    fills: geometry.fills.filter((f) => predicate((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2)),
   };
 }
 
@@ -699,9 +737,16 @@ function buildRegionSlots(
 
 export async function extractPdfDocumentLayout(
   buffer: ArrayBuffer,
-  options: { ocr?: boolean; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: {
+    ocr?: boolean;
+    ocrMode?: OcrMode;
+    ocrLanguage?: OcrLanguage;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
 ): Promise<PdfDocumentLayout> {
-  const { ocr = true, signal, onProgress } = options;
+  const { ocr = true, ocrMode, ocrLanguage = 'eng', signal, onProgress } = options;
+  const effectiveOcrMode: OcrMode = ocrMode ?? (ocr === false ? 'off' : 'auto');
   throwIfAborted(signal);
   onProgress?.(0.05, 'process');
 
@@ -761,24 +806,40 @@ export async function extractPdfDocumentLayout(
         let topBannerBottomYPt: number | undefined;
         let fallbackSnapshotJpeg: Uint8Array | undefined;
 
-        if (needsOcrFallback && typeof document !== 'undefined') {
-          const renderScale = Math.min(3.5, Math.max(2.8, 2000 / Math.max(1, pageW)));
+        const shouldRenderCanvas =
+          (effectiveOcrMode === 'force' || needsOcrFallback) && typeof document !== 'undefined';
+
+        if (shouldRenderCanvas) {
+          const maxDim = Math.max(1, pageW, pageH);
+          const renderScale = Math.min(3.5, Math.max(2.8, 2000 / Math.max(1, pageW)), 8192 / maxDim);
           const viewport = page.getViewport({ scale: renderScale });
           if (!scanCanvas) {
             scanCanvas = document.createElement('canvas');
             scanCtx = scanCanvas.getContext('2d');
           }
           if (scanCanvas && scanCtx) {
-            scanCanvas.width = Math.max(1, Math.floor(viewport.width));
-            scanCanvas.height = Math.max(1, Math.floor(viewport.height));
+            scanCanvas.width = Math.max(1, Math.min(8192, Math.floor(viewport.width)));
+            scanCanvas.height = Math.max(1, Math.min(8192, Math.floor(viewport.height)));
             scanCtx.fillStyle = '#ffffff';
             scanCtx.fillRect(0, 0, scanCanvas.width, scanCanvas.height);
             await page.render({ canvas: scanCanvas, canvasContext: scanCtx, viewport }).promise;
             throwIfAborted(signal);
 
-            if (ocr) {
+            if (effectiveOcrMode === 'force') {
               const { ocrCanvasToLayout } = await import('./ocr');
               const ocrRes = await ocrCanvasToLayout(scanCanvas, pageH, renderScale, {
+                language: ocrLanguage,
+                signal,
+                onProgress,
+              });
+              spans = ocrRes.spans;
+              columnSplitXPt = ocrRes.columnSplitXPt;
+              gutterWidthPt = ocrRes.gutterWidthPt;
+              topBannerBottomYPt = ocrRes.topBannerBottomYPt;
+            } else if (effectiveOcrMode === 'auto' && needsOcrFallback) {
+              const { ocrCanvasToLayout } = await import('./ocr');
+              const ocrRes = await ocrCanvasToLayout(scanCanvas, pageH, renderScale, {
+                language: ocrLanguage,
                 signal,
                 onProgress,
               });
@@ -920,8 +981,14 @@ export async function extractPdfDocumentLayout(
           }
         : null;
 
-    if (!splitInfo && raw.geometry.lines.length === 0) {
-      splitInfo = detectSpanColumnSplit(bodySpans, raw.pageW, raw.pageH);
+    if (!splitInfo) {
+      const candidate = detectSpanColumnSplit(bodySpans, raw.pageW, raw.pageH);
+      if (
+        candidate &&
+        !geometrySpansAcrossSplit(raw.geometry, candidate.splitXPt, candidate.topBannerBottomYPt)
+      ) {
+        splitInfo = candidate;
+      }
     }
 
     if (splitInfo) {
@@ -944,24 +1011,37 @@ export async function extractPdfDocumentLayout(
       const leftImages = colImages.filter((img) => img.x + img.widthPt / 2 < splitXPt);
       const rightImages = colImages.filter((img) => img.x + img.widthPt / 2 >= splitXPt);
 
+      const topGeometry =
+        topBannerBottomYPt !== undefined
+          ? filterGeometryForRegion(raw.geometry, (_cx, cy) => cy > topBannerBottomYPt)
+          : { ...raw.geometry, lines: [], fills: [] };
+      const leftGeometry = filterGeometryForRegion(
+        raw.geometry,
+        (cx, cy) => (topBannerBottomYPt === undefined || cy <= topBannerBottomYPt) && cx < splitXPt,
+      );
+      const rightGeometry = filterGeometryForRegion(
+        raw.geometry,
+        (cx, cy) => (topBannerBottomYPt === undefined || cy <= topBannerBottomYPt) && cx >= splitXPt,
+      );
+
       const leftColRightPt = Math.max(contentLeftPt + 100, splitXPt - gutterWidthPt / 2);
       const rightColLeftPt = Math.min(contentRightPt - 100, splitXPt + gutterWidthPt / 2);
 
       const topSlots =
         topSpans.length > 0 || topImages.length > 0
-          ? buildRegionSlots(topSpans, topImages, raw.geometry, contentLeftPt, contentRightPt)
+          ? buildRegionSlots(topSpans, topImages, topGeometry, contentLeftPt, contentRightPt)
           : [];
       const leftSlots = buildRegionSlots(
         leftSpans,
         leftImages,
-        raw.geometry,
+        leftGeometry,
         contentLeftPt,
         leftColRightPt,
       );
       const rightSlots = buildRegionSlots(
         rightSpans,
         rightImages,
-        raw.geometry,
+        rightGeometry,
         rightColLeftPt,
         contentRightPt,
       );

@@ -1,3 +1,4 @@
+import { getCommonTargetFormats } from '@/lib/engines/convert/formats';
 import { tools, type ToolDef } from '@/tools/registry';
 
 export interface FileLike {
@@ -46,7 +47,11 @@ export function matchTools(files: FileLike[]): ToolDef[] {
 
   const matched = tools.filter((tool) => {
     if (files.length > 1 && !tool.multiple) return false;
-    return files.every((file) => fileMatchesTool(file, tool));
+    if (!files.every((file) => fileMatchesTool(file, tool))) return false;
+    if (files.length > 1 && tool.slug === 'file-converter') {
+      return getCommonTargetFormats(files).length > 0;
+    }
+    return true;
   });
 
   const allPdfs = files.length > 1 && files.every(isPdfFile);

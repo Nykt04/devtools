@@ -10,6 +10,21 @@ import {
   type StyledTableRow,
   type TextAlign,
 } from './document-ir';
+import {
+  DEFAULT_HTML_TO_PDF_OPTIONS,
+  HTML_VIEWPORT_WIDTH_PX,
+  MARGIN_PT,
+  resolvePageDimensionsPt,
+  type HtmlMediaMode,
+  type HtmlToPdfOptions,
+} from './options';
+
+interface HtmlLayoutContext {
+  contentWidthPt: number;
+  viewportPx: number;
+  scaleImagesToViewport: boolean;
+  oneLongPage: boolean;
+}
 
 interface HtmlNode {
   tag: string;
@@ -122,20 +137,116 @@ function parseInlineCss(styleStr: string | undefined): Record<string, string> {
   return out;
 }
 
-function extractCssRules(root: HtmlNode): Map<string, Record<string, string>> {
+function matchesMediaQuery(
+  atRuleHeader: string,
+  mediaMode: HtmlMediaMode,
+  viewportPx: number,
+): boolean {
+  const cond = atRuleHeader.replace(/^@media\b/i, '').trim().toLowerCase();
+  if (!cond) return true;
+
+  const hasPrint = /\bprint\b/.test(cond);
+  const hasScreen = /\bscreen\b/.test(cond);
+  if (hasPrint && !hasScreen && mediaMode !== 'print') return false;
+  if (hasScreen && !hasPrint && mediaMode !== 'screen') return false;
+
+  const maxMatches = cond.matchAll(/max-width\s*:\s*([\d.]+)\s*px/g);
+  for (const m of maxMatches) {
+    if (viewportPx > Number(m[1])) return false;
+  }
+  const minMatches = cond.matchAll(/min-width\s*:\s*([\d.]+)\s*px/g);
+  for (const m of minMatches) {
+    if (viewportPx < Number(m[1])) return false;
+  }
+  return true;
+}
+
+function parseCssBlocks(
+  css: string,
+  mediaMode: HtmlMediaMode,
+  viewportPx: number,
+  rules: Map<string, Record<string, string>>,
+): void {
+  const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  let i = 0;
+  const len = cleaned.length;
+
+  while (i < len) {
+    while (i < len && /\s/.test(cleaned[i])) i++;
+    if (i >= len) break;
+
+    const headerStart = i;
+    let quote: string | null = null;
+    while (i < len) {
+      const ch = cleaned[i];
+      if (quote) {
+        if (ch === '\\') {
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '{' || ch === ';') break;
+      }
+      i++;
+    }
+
+    if (i >= len) break;
+    if (cleaned[i] === ';') {
+      i++;
+      continue;
+    }
+
+    const header = cleaned.slice(headerStart, i).trim();
+    i++; // skip '{'
+
+    const bodyStart = i;
+    let depth = 1;
+    quote = null;
+    while (i < len && depth > 0) {
+      const ch = cleaned[i];
+      if (quote) {
+        if (ch === '\\') {
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '{') depth++;
+        else if (ch === '}') depth--;
+      }
+      i++;
+    }
+
+    const body = cleaned.slice(bodyStart, depth === 0 ? i - 1 : i);
+    if (!header) continue;
+
+    if (header.toLowerCase().startsWith('@media')) {
+      if (matchesMediaQuery(header, mediaMode, viewportPx)) {
+        parseCssBlocks(body, mediaMode, viewportPx, rules);
+      }
+    } else if (!header.startsWith('@')) {
+      const decls = parseInlineCss(body);
+      for (const sel of header.split(',')) {
+        const s = sel.trim().toLowerCase();
+        if (s) rules.set(s, { ...(rules.get(s) ?? {}), ...decls });
+      }
+    }
+  }
+}
+
+function extractCssRules(
+  root: HtmlNode,
+  mediaMode: HtmlMediaMode = 'screen',
+  viewportPx = 1280,
+): Map<string, Record<string, string>> {
   const rules = new Map<string, Record<string, string>>();
   const collectStyles = (node: HtmlNode) => {
     if (node.tag === 'style') {
       const css = node.children.map((c) => c.text ?? '').join('');
-      const re = /([^{}]+)\{([^{}]+)\}/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(css)) !== null) {
-        const decls = parseInlineCss(m[2]);
-        for (const sel of m[1].split(',')) {
-          const s = sel.trim().toLowerCase();
-          if (s) rules.set(s, { ...(rules.get(s) ?? {}), ...decls });
-        }
-      }
+      parseCssBlocks(css, mediaMode, viewportPx, rules);
       return;
     }
     node.children.forEach(collectStyles);
@@ -187,11 +298,36 @@ function applyRunCss(base: Omit<StyledRun, 'text'>, css: Record<string, string>)
   return next;
 }
 
+function parseCssLengthPx(val: string | undefined): number | undefined {
+  if (!val) return undefined;
+  const trimmed = val.trim().toLowerCase();
+  const px = trimmed.match(/^([\d.]+)(?:px)?$/);
+  if (px) {
+    const n = Number(px[1]);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  }
+  const pt = trimmed.match(/^([\d.]+)pt$/);
+  if (pt) {
+    const n = Number(pt[1]);
+    return Number.isFinite(n) && n > 0 ? n / 0.75 : undefined;
+  }
+  return undefined;
+}
+
+function parseCssPercent(val: string | undefined): number | undefined {
+  if (!val) return undefined;
+  const m = val.trim().match(/^([\d.]+)%$/);
+  if (!m) return undefined;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 function collectInlineRuns(
   nodes: HtmlNode[],
   inherited: Omit<StyledRun, 'text'>,
   rules: Map<string, Record<string, string>>,
   imagesOut: StyledBlock[],
+  ctx: HtmlLayoutContext,
 ): StyledRun[] {
   const runs: StyledRun[] = [];
 
@@ -215,12 +351,29 @@ function collectInlineRuns(
             ? Uint8Array.from(atob(clean), (ch) => ch.charCodeAt(0))
             : new Uint8Array(Buffer.from(clean, 'base64'));
         if (bytes.length > 0) {
+          const imgCss = getComputedCss(node, rules);
+          const attrW = parseCssLengthPx(imgCss.width ?? node.attrs.width);
+          const attrH = parseCssLengthPx(imgCss.height ?? node.attrs.height);
+
+          let widthPt: number;
+          let heightPt: number;
+          if (ctx.scaleImagesToViewport) {
+            const pxToPt = ctx.contentWidthPt / Math.max(1, ctx.viewportPx);
+            const rawW = attrW ?? 320 / 0.75;
+            const rawH = attrH ?? 220 / 0.75;
+            widthPt = Math.min(ctx.contentWidthPt, Math.max(16, rawW * pxToPt));
+            heightPt = rawW > 0 ? Math.max(16, rawH * (widthPt / rawW)) : Math.max(16, rawH * pxToPt);
+          } else {
+            widthPt = attrW ? attrW * 0.75 : 320;
+            heightPt = attrH ? attrH * 0.75 : 220;
+          }
+
           imagesOut.push({
             type: 'image',
             bytes,
             mime: m[1].toLowerCase() === 'png' ? 'image/png' : 'image/jpeg',
-            widthPt: Number(node.attrs.width) > 0 ? Number(node.attrs.width) * 0.75 : 320,
-            heightPt: Number(node.attrs.height) > 0 ? Number(node.attrs.height) * 0.75 : 220,
+            widthPt,
+            heightPt,
             align: 'center',
             alt: node.attrs.alt,
           });
@@ -241,7 +394,7 @@ function collectInlineRuns(
     else if (node.tag === 'sub') next = { ...next, script: 'sub' };
     else if (node.tag === 'a' && node.attrs.href) next = { ...next, href: node.attrs.href };
 
-    runs.push(...collectInlineRuns(node.children, next, rules, imagesOut));
+    runs.push(...collectInlineRuns(node.children, next, rules, imagesOut, ctx));
   }
 
   return runs;
@@ -260,18 +413,19 @@ function parseHtmlList(
   level: number,
   rules: Map<string, Record<string, string>>,
   inherited: Omit<StyledRun, 'text'>,
+  ctx: HtmlLayoutContext,
 ): StyledListItem[] {
   const items: StyledListItem[] = [];
   for (const li of listNode.children) {
     if (li.tag !== 'li') continue;
     const nestedLists = li.children.filter((c) => c.tag === 'ul' || c.tag === 'ol');
     const inlineChildren = li.children.filter((c) => c.tag !== 'ul' && c.tag !== 'ol');
-    const runs = trimRunsWhitespace(collectInlineRuns(inlineChildren, inherited, rules, []));
+    const runs = trimRunsWhitespace(collectInlineRuns(inlineChildren, inherited, rules, [], ctx));
     if (runs.length > 0) {
       items.push({ ordered, level, runs });
     }
     for (const sub of nestedLists) {
-      items.push(...parseHtmlList(sub, sub.tag === 'ol', Math.min(3, level + 1), rules, inherited));
+      items.push(...parseHtmlList(sub, sub.tag === 'ol', Math.min(3, level + 1), rules, inherited, ctx));
     }
   }
   return items;
@@ -290,12 +444,24 @@ function parseHtmlTable(
   tableNode: HtmlNode,
   rules: Map<string, Record<string, string>>,
   inherited: Omit<StyledRun, 'text'>,
+  ctx: HtmlLayoutContext,
 ): StyledBlock | null {
   const trs = collectTrNodes(tableNode);
   if (trs.length === 0) return null;
 
+  const tableCss = getComputedCss(tableNode, rules);
+  const pxToPt = ctx.contentWidthPt / Math.max(1, ctx.viewportPx);
+  const explicitTablePct = parseCssPercent(tableCss.width ?? tableNode.attrs.width);
+  const explicitTablePx = parseCssLengthPx(tableCss.width ?? tableNode.attrs.width);
+  const tableTargetWidthPt = explicitTablePct
+    ? Math.max(72, ctx.contentWidthPt * Math.min(1, explicitTablePct / 100))
+    : explicitTablePx
+      ? Math.max(72, Math.min(ctx.contentWidthPt, explicitTablePx * pxToPt))
+      : ctx.contentWidthPt;
+
   const occupied = new Set<string>();
   const rows: StyledTableRow[] = [];
+  const explicitColWidths = new Map<number, number>();
   let maxCols = 1;
 
   for (let rIdx = 0; rIdx < trs.length; rIdx++) {
@@ -317,12 +483,22 @@ function parseHtmlTable(
       }
 
       const css = getComputedCss(td, rules);
+      if (colSpan === 1 && !explicitColWidths.has(colCursor)) {
+        const pct = parseCssPercent(css.width ?? td.attrs.width);
+        const px = parseCssLengthPx(css.width ?? td.attrs.width);
+        if (pct) {
+          explicitColWidths.set(colCursor, Math.max(24, (tableTargetWidthPt * pct) / 100));
+        } else if (px) {
+          explicitColWidths.set(colCursor, Math.max(24, px * pxToPt));
+        }
+      }
+
       const cellBase = applyRunCss(
         { ...inherited, ...(td.tag === 'th' ? { bold: true } : {}) },
         css,
       );
       if (td.tag === 'th') isHeader = true;
-      const runs = trimRunsWhitespace(collectInlineRuns(td.children, cellBase, rules, []));
+      const runs = trimRunsWhitespace(collectInlineRuns(td.children, cellBase, rules, [], ctx));
       const align = parseAlignCss(css, td.attrs.align);
       const fillHex =
         parseColorToHex(css['background-color'] ?? css.background) ??
@@ -357,7 +533,27 @@ function parseHtmlTable(
     rows.push({ cells: rowCells, isHeader, cantSplit: true });
   }
 
-  const colWidthsPt = Array.from({ length: maxCols }, () => 499 / maxCols);
+  let colWidthsPt: number[];
+  if (explicitColWidths.size > 0) {
+    let specifiedSum = 0;
+    let unspecifiedCount = 0;
+    for (let c = 0; c < maxCols; c++) {
+      const w = explicitColWidths.get(c);
+      if (w !== undefined) specifiedSum += w;
+      else unspecifiedCount += 1;
+    }
+    const remaining = Math.max(24 * unspecifiedCount, tableTargetWidthPt - specifiedSum);
+    const fallbackW = unspecifiedCount > 0 ? remaining / unspecifiedCount : 0;
+    colWidthsPt = Array.from({ length: maxCols }, (_, c) => explicitColWidths.get(c) ?? fallbackW);
+    const sum = colWidthsPt.reduce((s, w) => s + w, 0) || 1;
+    if (sum > ctx.contentWidthPt) {
+      const scale = ctx.contentWidthPt / sum;
+      colWidthsPt = colWidthsPt.map((w) => w * scale);
+    }
+  } else {
+    colWidthsPt = Array.from({ length: maxCols }, () => tableTargetWidthPt / maxCols);
+  }
+
   const repeatHeaderRows = rows[0]?.isHeader ? 1 : 0;
   return { type: 'table', colWidthsPt, rows, repeatHeaderRows };
 }
@@ -372,13 +568,14 @@ function walkBlockNodes(
   rules: Map<string, Record<string, string>>,
   inherited: Omit<StyledRun, 'text'>,
   out: StyledBlock[],
+  ctx: HtmlLayoutContext,
 ): void {
   let inlineBuffer: HtmlNode[] = [];
 
   const flushInline = () => {
     if (inlineBuffer.length === 0) return;
     const imgs: StyledBlock[] = [];
-    const runs = trimRunsWhitespace(collectInlineRuns(inlineBuffer, inherited, rules, imgs));
+    const runs = trimRunsWhitespace(collectInlineRuns(inlineBuffer, inherited, rules, imgs, ctx));
     if (runs.length > 0) out.push({ type: 'paragraph', runs });
     out.push(...imgs);
     inlineBuffer = [];
@@ -391,7 +588,7 @@ function walkBlockNodes(
     if (node.tag === '#text' || !BLOCK_TAGS.has(node.tag)) {
       if (node.tag !== '#text' && node.children.some((c) => BLOCK_TAGS.has(c.tag))) {
         flushInline();
-        walkBlockNodes(node.children, rules, inherited, out);
+        walkBlockNodes(node.children, rules, inherited, out, ctx);
       } else {
         inlineBuffer.push(node);
       }
@@ -406,7 +603,7 @@ function walkBlockNodes(
       const level = Number(node.tag[1]) as 1 | 2 | 3 | 4 | 5 | 6;
       const imgs: StyledBlock[] = [];
       const runs = trimRunsWhitespace(
-        collectInlineRuns(node.children, nextStyle, rules, imgs),
+        collectInlineRuns(node.children, nextStyle, rules, imgs, ctx),
       );
       if (runs.length > 0) {
         out.push({ type: 'heading', level, runs, align: parseAlignCss(css, node.attrs.align) });
@@ -418,24 +615,28 @@ function walkBlockNodes(
       const text = collectRaw(node).replace(/^\n+|\n+$/g, '');
       if (text) out.push({ type: 'code', text });
     } else if (node.tag === 'table') {
-      const tbl = parseHtmlTable(node, rules, nextStyle);
+      const tbl = parseHtmlTable(node, rules, nextStyle, ctx);
       if (tbl) out.push(tbl);
     } else if (node.tag === 'ul' || node.tag === 'ol') {
-      const items = parseHtmlList(node, node.tag === 'ol', 0, rules, nextStyle);
+      const items = parseHtmlList(node, node.tag === 'ol', 0, rules, nextStyle, ctx);
       if (items.length > 0) out.push({ type: 'list', items });
     } else if (node.tag === 'hr') {
-      if ((css['page-break-after'] ?? '').toLowerCase() === 'always' || (css['break-after'] ?? '').toLowerCase() === 'page') {
+      if (
+        !ctx.oneLongPage &&
+        ((css['page-break-after'] ?? '').toLowerCase() === 'always' ||
+          (css['break-after'] ?? '').toLowerCase() === 'page')
+      ) {
         out.push({ type: 'pageBreak' });
       } else {
         out.push({ type: 'paragraph', runs: [{ text: '---' }] });
       }
     } else if (node.tag === 'img') {
       const imgs: StyledBlock[] = [];
-      collectInlineRuns([node], nextStyle, rules, imgs);
+      collectInlineRuns([node], nextStyle, rules, imgs, ctx);
       out.push(...imgs);
     } else if (node.tag === 'p' || node.tag === 'blockquote') {
       const imgs: StyledBlock[] = [];
-      const runs = trimRunsWhitespace(collectInlineRuns(node.children, nextStyle, rules, imgs));
+      const runs = trimRunsWhitespace(collectInlineRuns(node.children, nextStyle, rules, imgs, ctx));
       const shadingHex = parseColorToHex(css['background-color'] ?? css.background);
       if (runs.length > 0) {
         out.push({
@@ -451,10 +652,10 @@ function walkBlockNodes(
       // Container tags: div, section, article, main, header, footer
       const hasBlockChild = node.children.some((c) => BLOCK_TAGS.has(c.tag));
       if (hasBlockChild) {
-        walkBlockNodes(node.children, rules, nextStyle, out);
+        walkBlockNodes(node.children, rules, nextStyle, out, ctx);
       } else {
         const imgs: StyledBlock[] = [];
-        const runs = trimRunsWhitespace(collectInlineRuns(node.children, nextStyle, rules, imgs));
+        const runs = trimRunsWhitespace(collectInlineRuns(node.children, nextStyle, rules, imgs, ctx));
         const shadingHex = parseColorToHex(css['background-color'] ?? css.background);
         if (runs.length > 0) {
           out.push({
@@ -471,12 +672,60 @@ function walkBlockNodes(
   flushInline();
 }
 
+export interface ParseHtmlOptions {
+  title?: string;
+  htmlToPdf?: HtmlToPdfOptions;
+}
+
 export function parseHtmlToStyledDocument(
   html: string,
-  options: { title?: string } = {},
+  options?: ParseHtmlOptions,
+): StyledDocument;
+export function parseHtmlToStyledDocument(
+  html: string,
+  title?: string,
+  htmlToPdf?: HtmlToPdfOptions,
+): StyledDocument;
+export function parseHtmlToStyledDocument(
+  html: string,
+  titleOrOptions: string | ParseHtmlOptions = {},
+  htmlToPdfArg?: HtmlToPdfOptions,
 ): StyledDocument {
+  const title = typeof titleOrOptions === 'string' ? titleOrOptions : titleOrOptions.title;
+  const htmlToPdf = typeof titleOrOptions === 'string' ? htmlToPdfArg : titleOrOptions.htmlToPdf;
+
+  const hasExplicitHtmlToPdf = htmlToPdf !== undefined;
+  const mediaMode: HtmlMediaMode = htmlToPdf?.mediaMode ?? DEFAULT_HTML_TO_PDF_OPTIONS.mediaMode;
+  const viewportPx = hasExplicitHtmlToPdf
+    ? HTML_VIEWPORT_WIDTH_PX[htmlToPdf.viewport ?? DEFAULT_HTML_TO_PDF_OPTIONS.viewport]
+    : 794;
+
+  const marginPt = hasExplicitHtmlToPdf
+    ? MARGIN_PT[htmlToPdf.margin ?? DEFAULT_HTML_TO_PDF_OPTIONS.margin]
+    : 48;
+  const marginsPt = { top: marginPt, right: marginPt, bottom: marginPt, left: marginPt };
+
+  let initialPageWidthPt = 595.28;
+  let explicitOrientation: 'portrait' | 'landscape' | undefined;
+  let explicitPageHeightPt: number | undefined;
+  if (hasExplicitHtmlToPdf) {
+    const pageSize = htmlToPdf.pageSize ?? DEFAULT_HTML_TO_PDF_OPTIONS.pageSize;
+    explicitOrientation =
+      htmlToPdf.pageOrientation ?? DEFAULT_HTML_TO_PDF_OPTIONS.pageOrientation;
+    const dims = resolvePageDimensionsPt(pageSize, explicitOrientation);
+    initialPageWidthPt = dims.width;
+    explicitPageHeightPt = htmlToPdf.oneLongPage ? 14400 : dims.height;
+  }
+
+  const ctx: HtmlLayoutContext = {
+    contentWidthPt: Math.max(72, initialPageWidthPt - marginsPt.left - marginsPt.right),
+    viewportPx,
+    scaleImagesToViewport: hasExplicitHtmlToPdf,
+    oneLongPage: Boolean(htmlToPdf?.oneLongPage),
+  };
+
   const tree = tokenizeHtmlToTree(html);
-  const rules = extractCssRules(tree);
+  const rules = extractCssRules(tree, mediaMode, viewportPx);
   const bodyNode =
     (function findBody(n: HtmlNode): HtmlNode | null {
       if (n.tag === 'body') return n;
@@ -489,17 +738,31 @@ export function parseHtmlToStyledDocument(
 
   const bodyStyle = applyRunCss({}, getComputedCss(bodyNode, rules));
   const blocks: StyledBlock[] = [];
-  walkBlockNodes(bodyNode.children, rules, bodyStyle, blocks);
+  walkBlockNodes(bodyNode.children, rules, bodyStyle, blocks, ctx);
 
-  const hasWideTable = blocks.some(
-    (b) => b.type === 'table' && b.colWidthsPt.length > 5,
-  );
+  let pageWidthPt: number;
+  let pageHeightPt: number;
+  let orientation: 'portrait' | 'landscape';
+
+  if (hasExplicitHtmlToPdf && explicitOrientation && explicitPageHeightPt !== undefined) {
+    pageWidthPt = initialPageWidthPt;
+    pageHeightPt = explicitPageHeightPt;
+    orientation = explicitOrientation;
+  } else {
+    const hasWideTable = blocks.some(
+      (b) => b.type === 'table' && b.colWidthsPt.length > 5,
+    );
+    pageWidthPt = hasWideTable ? 841.89 : 595.28;
+    pageHeightPt = hasWideTable ? 595.28 : 841.89;
+    orientation = hasWideTable ? 'landscape' : 'portrait';
+  }
+
   const section: DocumentSection = {
-    pageWidthPt: hasWideTable ? 841.89 : 595.28,
-    pageHeightPt: hasWideTable ? 595.28 : 841.89,
-    orientation: hasWideTable ? 'landscape' : 'portrait',
-    marginsPt: { top: 48, right: 48, bottom: 48, left: 48 },
+    pageWidthPt,
+    pageHeightPt,
+    orientation,
+    marginsPt,
     blocks,
   };
-  return { title: options.title, sections: [section] };
+  return { title, sections: [section] };
 }

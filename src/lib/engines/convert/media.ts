@@ -1,10 +1,11 @@
 import { Document, ImageRun, Packer, PageOrientation, Paragraph } from 'docx';
-import { PDFDocument } from 'pdf-lib';
 import { replaceExt } from '@/lib/file-utils';
 import { compressImage, type ImageOutputFormat } from '../image';
 import { throwIfAborted, type EngineResult, type ProgressCallback } from '../types';
 import { getFfmpeg, resetFfmpeg } from '../video';
 import { getFormatInfo, type FileFormat } from './formats';
+import { imagesToPdf } from './images-to-pdf';
+import type { ImageToPdfOptions } from './options';
 
 const IMAGE_FORMAT_TO_MIME: Partial<Record<FileFormat, ImageOutputFormat>> = {
   png: 'image/png',
@@ -13,12 +14,22 @@ const IMAGE_FORMAT_TO_MIME: Partial<Record<FileFormat, ImageOutputFormat>> = {
   avif: 'image/avif',
 };
 
+const CORRUPT_IMAGE_ERROR = 'This image file appears corrupted or cannot be decoded.';
+
+async function decodeBitmapSafe(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    throw new Error(CORRUPT_IMAGE_ERROR);
+  }
+}
+
 async function rasterizeToPng(
   file: File,
   signal?: AbortSignal,
 ): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   throwIfAborted(signal);
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decodeBitmapSafe(file);
   try {
     const width = bitmap.width;
     const height = bitmap.height;
@@ -50,66 +61,51 @@ export async function convertImageTarget(
   file: File,
   source: FileFormat,
   target: FileFormat,
-  options: { signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: {
+    imageToPdf?: ImageToPdfOptions;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
 ): Promise<EngineResult> {
-  const { signal, onProgress } = options;
+  const { imageToPdf, signal, onProgress } = options;
   throwIfAborted(signal);
+
+  if (file.size === 0) {
+    throw new Error('This file is empty (0 bytes) and has no content to convert.');
+  }
 
   const targetMime = IMAGE_FORMAT_TO_MIME[target];
   if (targetMime) {
-    const res = await compressImage(file, {
-      format: targetMime,
-      quality: target === 'png' ? 1 : 0.9,
-      signal,
-      onProgress,
-    });
-    return {
-      ...res,
-      engineLabel: `${source.toUpperCase()} → ${target.toUpperCase()}`,
-    };
+    try {
+      const res = await compressImage(file, {
+        format: targetMime,
+        quality: target === 'png' ? 1 : 0.9,
+        signal,
+        onProgress,
+      });
+      return {
+        ...res,
+        engineLabel: `${source.toUpperCase()} → ${target.toUpperCase()}`,
+      };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      throw new Error(CORRUPT_IMAGE_ERROR);
+    }
   }
 
   if (target === 'pdf') {
-    onProgress?.(0.15, 'process');
-    const pdfDoc = await PDFDocument.create();
-    let embedded;
-
-    if (source === 'png') {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      embedded = await pdfDoc.embedPng(bytes);
-    } else if (source === 'jpg') {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      embedded = await pdfDoc.embedJpg(bytes);
-    } else {
-      const { bytes } = await rasterizeToPng(file, signal);
-      embedded = await pdfDoc.embedPng(bytes);
+    try {
+      return await imagesToPdf([file], { imageToPdf, signal, onProgress });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      if (
+        err instanceof Error &&
+        (err.message.includes('empty (0 bytes)') || err.message === CORRUPT_IMAGE_ERROR)
+      ) {
+        throw err;
+      }
+      throw new Error(CORRUPT_IMAGE_ERROR);
     }
-
-    throwIfAborted(signal);
-    onProgress?.(0.7, 'process');
-
-    // Fit within an A4-bounded page while preserving image aspect ratio
-    const maxDim = 841.89;
-    const scale = Math.min(1, maxDim / Math.max(embedded.width, embedded.height));
-    const pageW = Math.max(72, embedded.width * scale);
-    const pageH = Math.max(72, embedded.height * scale);
-    const page = pdfDoc.addPage([pageW, pageH]);
-    page.drawImage(embedded, { x: 0, y: 0, width: pageW, height: pageH });
-
-    const outBytes = await pdfDoc.save();
-    onProgress?.(1, 'process');
-
-    const copy = new Uint8Array(outBytes.byteLength);
-    copy.set(outBytes);
-    const blob = new Blob([copy.buffer], { type: 'application/pdf' });
-
-    return {
-      blob,
-      filename: replaceExt(file.name, '.pdf'),
-      originalBytes: file.size,
-      outputBytes: blob.size,
-      engineLabel: `${source.toUpperCase()} → PDF`,
-    };
   }
 
   if (target === 'docx') {
@@ -121,7 +117,7 @@ export async function convertImageTarget(
 
     if (source === 'png' || source === 'jpg') {
       mime = source === 'png' ? 'png' : 'jpg';
-      const bitmap = await createImageBitmap(file);
+      const bitmap = await decodeBitmapSafe(file);
       width = bitmap.width;
       height = bitmap.height;
       bitmap.close();

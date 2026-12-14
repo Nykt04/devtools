@@ -2,6 +2,14 @@ import { Document, ImageRun, Packer, PageOrientation, Paragraph } from 'docx';
 import { PDFDocument } from 'pdf-lib';
 import { throwIfAborted, type ProgressCallback } from '../types';
 import { escapeHtml } from './blocks';
+import {
+  DEFAULT_HTML_TO_PDF_OPTIONS,
+  HTML_VIEWPORT_WIDTH_PX,
+  MARGIN_PT,
+  resolvePageDimensionsPt,
+  type HtmlMediaMode,
+  type HtmlToPdfOptions,
+} from './options';
 import { loadPdfJs } from './pdf-reader';
 
 function canvasToJpegBytes(canvas: HTMLCanvasElement, quality: number): Promise<Uint8Array> {
@@ -444,32 +452,412 @@ export async function docxBufferToExactPdf(
   }
 }
 
-function prepareHtmlForContainer(html: string): { styles: string; bodyHtml: string } {
-  const withoutScripts = html.replace(
-    /<(script|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  colon: ':',
+  sol: '/',
+  tab: '\t',
+  newline: '\n',
+};
+
+function decodeHtmlAttrEntities(raw: string): string {
+  return raw.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (full, body: string, offset: number, src: string) => {
+    const hasSemi = full.endsWith(';');
+    if (body.startsWith('#x') || body.startsWith('#X')) {
+      const cp = Number.parseInt(body.slice(2), 16);
+      if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+        return String.fromCodePoint(cp);
+      }
+      return full;
+    }
+    if (body.startsWith('#')) {
+      const cp = Number.parseInt(body.slice(1), 10);
+      if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+        return String.fromCodePoint(cp);
+      }
+      return full;
+    }
+    // Named entities without semicolon only decode in attribute values when not followed by alnum/=
+    if (!hasSemi) {
+      const nextCh = src[offset + full.length] ?? '';
+      if (/[a-z0-9=]/i.test(nextCh)) return full;
+    }
+    const mapped = NAMED_HTML_ENTITIES[body.toLowerCase()];
+    return mapped ?? full;
+  });
+}
+
+function decodeCssEscapes(raw: string): string {
+  return raw.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_full, hex: string | undefined, ch: string | undefined) => {
+    if (hex) {
+      const cp = Number.parseInt(hex, 16);
+      if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+        return String.fromCodePoint(cp);
+      }
+      return '';
+    }
+    return ch ?? '';
+  });
+}
+
+function escapeHtmlAttr(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function isExternalResourceUrl(raw: string): boolean {
+  const decoded = decodeCssEscapes(decodeHtmlAttrEntities(raw));
+  const cleaned = decoded.replace(/[\u0000-\u0020]+/g, '').trim().toLowerCase();
+  if (!cleaned) return false;
+  if (cleaned.startsWith('data:') || cleaned.startsWith('blob:') || cleaned.startsWith('#')) {
+    return false;
+  }
+  return (
+    cleaned.startsWith('http:') ||
+    cleaned.startsWith('https:') ||
+    cleaned.startsWith('//') ||
+    cleaned.startsWith('\\\\') ||
+    cleaned.startsWith('javascript:') ||
+    cleaned.startsWith('vbscript:')
+  );
+}
+
+function sanitizeCssText(css: string): string {
+  // Strip @import rules (including escaped \@import) that could trigger outbound fetches
+  const withoutImports = css.replace(/@(?:\\0*69|i)mport\b[\s\S]*?(?:;|$)/gi, '');
+  // Neutralize external url(...) references while keeping data:/blob:/#fragment
+  return withoutImports.replace(/url\(\s*(['"]?)([\s\S]*?)\1\s*\)/gi, (full, _quote, inner: string) => {
+    const trimmed = inner.trim();
+    if (!trimmed || isExternalResourceUrl(trimmed)) {
+      return 'url("data:,")';
+    }
+    return full;
+  });
+}
+
+function matchesVisualMediaCondition(
+  header: string,
+  mediaMode: HtmlMediaMode,
+  viewportPx?: number,
+): boolean {
+  const cond = header.replace(/^@media\b/i, '').trim().toLowerCase();
+  if (!cond) return true;
+  const hasPrint = /\bprint\b/.test(cond);
+  const hasScreen = /\bscreen\b/.test(cond);
+  if (hasPrint && !hasScreen && mediaMode !== 'print') return false;
+  if (hasScreen && !hasPrint && mediaMode !== 'screen') return false;
+
+  if (viewportPx !== undefined) {
+    for (const m of cond.matchAll(/max-width\s*:\s*([\d.]+)\s*px/g)) {
+      if (viewportPx > Number(m[1])) return false;
+    }
+    for (const m of cond.matchAll(/min-width\s*:\s*([\d.]+)\s*px/g)) {
+      if (viewportPx < Number(m[1])) return false;
+    }
+  }
+  return true;
+}
+
+function processCssMediaMode(
+  css: string,
+  mediaMode: HtmlMediaMode,
+  viewportPx?: number,
+): string {
+  const out: string[] = [];
+  let i = 0;
+  const len = css.length;
+
+  while (i < len) {
+    if (css[i] === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      if (end < 0) break;
+      out.push(css.slice(i, end + 2));
+      i = end + 2;
+      continue;
+    }
+
+    const segStart = i;
+    let quote: string | null = null;
+    while (i < len) {
+      const ch = css[i];
+      if (quote) {
+        if (ch === '\\') {
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '{' || ch === ';') break;
+      }
+      i++;
+    }
+
+    if (i >= len) {
+      out.push(css.slice(segStart));
+      break;
+    }
+
+    if (css[i] === ';') {
+      out.push(css.slice(segStart, i + 1));
+      i++;
+      continue;
+    }
+
+    const header = css.slice(segStart, i).trim();
+    i++; // skip '{'
+
+    const bodyStart = i;
+    let depth = 1;
+    quote = null;
+    while (i < len && depth > 0) {
+      const ch = css[i];
+      if (quote) {
+        if (ch === '\\') {
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '{') depth++;
+        else if (ch === '}') depth--;
+      }
+      i++;
+    }
+
+    const body = css.slice(bodyStart, depth === 0 ? i - 1 : i);
+    if (/^@media\b/i.test(header)) {
+      if (matchesVisualMediaCondition(header, mediaMode, viewportPx)) {
+        out.push(processCssMediaMode(body, mediaMode, viewportPx));
+      }
+    } else {
+      out.push(`${header} {${body}}`);
+    }
+  }
+
+  return out.join('\n');
+}
+
+function sanitizeTagAttributes(tagName: string, rawAttrs: string): string {
+  const isAnchor = tagName === 'a';
+  const cleanedParts: string[] = [];
+  const attrRe = /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m: RegExpExecArray | null;
+
+  while ((m = attrRe.exec(rawAttrs)) !== null) {
+    const name = m[1];
+    const lower = name.toLowerCase();
+    const rawVal = m[2] ?? m[3] ?? m[4];
+
+    // Strip all inline event handlers
+    if (lower.startsWith('on')) continue;
+
+    if (rawVal === undefined) {
+      cleanedParts.push(name);
+      continue;
+    }
+
+    const decodedVal = decodeHtmlAttrEntities(rawVal);
+
+    if (lower === 'style') {
+      const safeCss = sanitizeCssText(decodedVal);
+      cleanedParts.push(`style="${escapeHtmlAttr(safeCss)}"`);
+      continue;
+    }
+
+    if (lower === 'srcset') {
+      const candidates = decodedVal
+        .split(',')
+        .map((c) => c.trim())
+        .filter((c) => {
+          const urlPart = c.split(/\s+/)[0] ?? '';
+          return urlPart && !isExternalResourceUrl(urlPart);
+        });
+      if (candidates.length > 0) {
+        cleanedParts.push(`srcset="${escapeHtmlAttr(candidates.join(', '))}"`);
+      }
+      continue;
+    }
+
+    if (
+      lower === 'src' ||
+      lower === 'poster' ||
+      lower === 'background' ||
+      lower === 'xlink:href' ||
+      (lower === 'href' && !isAnchor)
+    ) {
+      if (isExternalResourceUrl(decodedVal)) {
+        continue;
+      }
+    }
+
+    if (isAnchor && lower === 'href') {
+      const norm = decodedVal.replace(/[\u0000-\u0020]+/g, '').trim().toLowerCase();
+      if (norm.startsWith('javascript:') || norm.startsWith('vbscript:')) {
+        continue;
+      }
+    }
+
+    cleanedParts.push(`${name}="${escapeHtmlAttr(decodedVal)}"`);
+  }
+
+  return cleanedParts.length > 0 ? ` ${cleanedParts.join(' ')}` : '';
+}
+
+const BLOCKED_TAGS = new Set([
+  'script',
+  'noscript',
+  'style',
+  'iframe',
+  'object',
+  'embed',
+  'video',
+  'audio',
+  'source',
+  'track',
+  'link',
+  'base',
+]);
+
+function sanitizeHtmlMarkup(html: string): string {
+  // Remove paired active/external/style elements first; void blocked tags (link/embed/source/track/base)
+  // are stripped by the quote-aware tag scanner below so '>' inside quoted attributes never leaves stray text.
+  const strippedTags = html.replace(
+    /<(script|noscript|style|iframe|object|video|audio)\b(?:"[^"]*"|'[^']*'|[^"'>])*>[\s\S]*?<\/\1>/gi,
     '',
   );
+
+  // Scan tags character-by-character so '>' or '<' inside quoted attribute values never breaks tag matching
+  const out: string[] = [];
+  let i = 0;
+  const len = strippedTags.length;
+
+  while (i < len) {
+    const lt = strippedTags.indexOf('<', i);
+    if (lt < 0) {
+      out.push(strippedTags.slice(i));
+      break;
+    }
+    if (lt > i) {
+      out.push(strippedTags.slice(i, lt));
+    }
+
+    if (strippedTags.startsWith('<!--', lt)) {
+      const endComment = strippedTags.indexOf('-->', lt + 4);
+      i = endComment >= 0 ? endComment + 3 : len;
+      continue;
+    }
+
+    const nextCh = strippedTags[lt + 1] ?? '';
+    if (nextCh === '/') {
+      const gt = strippedTags.indexOf('>', lt + 2);
+      if (gt < 0) {
+        out.push(strippedTags.slice(lt));
+        break;
+      }
+      const closeTag = strippedTags.slice(lt + 2, gt).trim().toLowerCase();
+      if (!BLOCKED_TAGS.has(closeTag)) {
+        out.push(strippedTags.slice(lt, gt + 1));
+      }
+      i = gt + 1;
+      continue;
+    }
+
+    if (!/[a-zA-Z]/.test(nextCh)) {
+      out.push('<');
+      i = lt + 1;
+      continue;
+    }
+
+    let j = lt + 1;
+    while (j < len && /[a-zA-Z0-9:-]/.test(strippedTags[j])) j++;
+    const tag = strippedTags.slice(lt + 1, j);
+    const lowerTag = tag.toLowerCase();
+
+    const attrsStart = j;
+    let quote: string | null = null;
+    while (j < len) {
+      const ch = strippedTags[j];
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '>') break;
+      }
+      j++;
+    }
+
+    if (j >= len) {
+      out.push(strippedTags.slice(lt));
+      break;
+    }
+
+    if (BLOCKED_TAGS.has(lowerTag)) {
+      i = j + 1;
+      continue;
+    }
+
+    let rawAttrs = strippedTags.slice(attrsStart, j);
+    let selfClose = '';
+    const trimmedRight = rawAttrs.replace(/\s+$/, '');
+    if (trimmedRight.endsWith('/')) {
+      selfClose = '/';
+      rawAttrs = trimmedRight.slice(0, -1);
+    }
+
+    const safeAttrs = rawAttrs.trim() ? sanitizeTagAttributes(lowerTag, rawAttrs) : '';
+    out.push(`<${tag}${safeAttrs}${selfClose}>`);
+    i = j + 1;
+  }
+
+  return out.join('');
+}
+
+export function prepareHtmlForContainer(
+  html: string,
+  options: { mediaMode?: HtmlMediaMode; viewportPx?: number } = {},
+): { styles: string; bodyHtml: string } {
+  const mediaMode = options.mediaMode ?? 'screen';
+  const withoutScripts = html.replace(
+    /<(script|noscript|iframe|object|video|audio)\b(?:"[^"]*"|'[^']*'|[^"'>])*>[\s\S]*?<\/\1>/gi,
+    '',
+  );
+
   const styleParts: string[] = [];
-  const styleRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  const styleRe = /<style\b(?:"[^"]*"|'[^']*'|[^"'>])*>([\s\S]*?)<\/style>/gi;
   let m: RegExpExecArray | null;
   while ((m = styleRe.exec(withoutScripts)) !== null) {
+    const mediaFiltered = processCssMediaMode(m[1], mediaMode, options.viewportPx);
+    const sanitizedCss = sanitizeCssText(mediaFiltered);
     // Scope body/html selectors to the isolated root so document styles don't leak
-    const scoped = m[1]
+    const scoped = sanitizedCss
       .replace(/\bbody\b/gi, '.dt-html-root')
       .replace(/\bhtml\b/gi, '.dt-html-root');
     styleParts.push(scoped);
   }
 
-  const bodyMatch = withoutScripts.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-  const bodyHtml = bodyMatch
+  const bodyMatch = withoutScripts.match(/<body\b(?:"[^"]*"|'[^']*'|[^"'>])*>([\s\S]*?)<\/body>/i);
+  const rawBodyHtml = (bodyMatch
     ? bodyMatch[1]
     : withoutScripts
         .replace(/<!DOCTYPE[^>]*>/gi, '')
-        .replace(/<\/?(?:html|head)\b[^>]*>/gi, '')
-        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-        .replace(/<(?:meta|title|link)\b[^>]*\/?>/gi, '');
+        .replace(/<\/?(?:html|head)\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi, '')
+        .replace(/<(?:meta|title)\b(?:"[^"]*"|'[^']*'|[^"'>])*\/?>/gi, '')
+  ).replace(/<style\b(?:"[^"]*"|'[^']*'|[^"'>])*>[\s\S]*?<\/style>/gi, '');
 
-  return { styles: styleParts.join('\n'), bodyHtml };
+  return {
+    styles: styleParts.join('\n'),
+    bodyHtml: sanitizeHtmlMarkup(rawBodyHtml),
+  };
 }
 
 function findCleanBreakY(
@@ -610,33 +998,129 @@ async function appendSlicedCanvasPages(
   }
 }
 
+const MAX_SINGLE_PAGE_STRIP_PX = 4096;
+const MAX_PDF_PAGE_HEIGHT_PT = 14400;
+
+async function appendOneLongCanvasPage(
+  pdfDoc: PDFDocument,
+  fullCanvas: HTMLCanvasElement,
+  options: {
+    pageWidthPt: number;
+    marginTopPt: number;
+    marginBottomPt: number;
+    signal?: AbortSignal;
+    onProgress?: (fraction: number) => void;
+  },
+): Promise<void> {
+  const { pageWidthPt, marginTopPt, marginBottomPt, signal, onProgress } = options;
+  const totalW = Math.max(1, fullCanvas.width);
+  const totalH = Math.max(1, fullCanvas.height);
+
+  const drawnHeightPt = pageWidthPt * (totalH / totalW);
+  const pageHeightPt = Math.max(
+    72,
+    Math.min(MAX_PDF_PAGE_HEIGHT_PT, drawnHeightPt + marginTopPt + marginBottomPt),
+  );
+  const page = pdfDoc.addPage([pageWidthPt, pageHeightPt]);
+
+  const stripCanvas = document.createElement('canvas');
+  stripCanvas.width = totalW;
+  const stripCtx = stripCanvas.getContext('2d');
+  if (!stripCtx) {
+    throw new Error('Could not initialize strip 2D canvas context.');
+  }
+
+  let offsetY = 0;
+  let cursorPtY = pageHeightPt - marginTopPt;
+
+  while (offsetY < totalH && cursorPtY > marginBottomPt) {
+    throwIfAborted(signal);
+    const stripH = Math.min(MAX_SINGLE_PAGE_STRIP_PX, totalH - offsetY);
+    const stripHeightPt = pageWidthPt * (stripH / totalW);
+
+    stripCanvas.height = stripH;
+    stripCtx.fillStyle = '#ffffff';
+    stripCtx.fillRect(0, 0, totalW, stripH);
+    stripCtx.drawImage(fullCanvas, 0, offsetY, totalW, stripH, 0, 0, totalW, stripH);
+
+    const jpegBytes = await canvasToJpegBytes(stripCanvas, 0.92);
+    const embedded = await pdfDoc.embedJpg(jpegBytes);
+    page.drawImage(embedded, {
+      x: 0,
+      y: cursorPtY - stripHeightPt,
+      width: pageWidthPt,
+      height: stripHeightPt,
+    });
+
+    cursorPtY -= stripHeightPt;
+    offsetY += stripH;
+    onProgress?.(Math.min(1, offsetY / totalH));
+  }
+}
+
 export async function htmlStringToExactPdf(
   html: string,
-  options: { landscape?: boolean; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: {
+    landscape?: boolean;
+    htmlToPdf?: HtmlToPdfOptions;
+    fileName?: string;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
 ): Promise<Uint8Array> {
-  const { landscape = false, signal, onProgress } = options;
+  const { landscape = false, htmlToPdf, fileName, signal, onProgress } = options;
   throwIfAborted(signal);
   onProgress?.(0.15, 'process');
 
   const { domToCanvas } = await import('modern-screenshot');
   throwIfAborted(signal);
 
-  const cssWidthPx = landscape ? 1123 : 794;
-  const pageWidthPt = landscape ? 841.89 : 595.28;
-  const pageHeightPt = landscape ? 595.28 : 841.89;
+  const hasHtmlToPdf = htmlToPdf !== undefined;
+  const mediaMode = htmlToPdf?.mediaMode ?? DEFAULT_HTML_TO_PDF_OPTIONS.mediaMode;
+  const cssWidthPx = hasHtmlToPdf
+    ? HTML_VIEWPORT_WIDTH_PX[htmlToPdf.viewport ?? DEFAULT_HTML_TO_PDF_OPTIONS.viewport]
+    : landscape
+      ? 1123
+      : 794;
+
+  let pageWidthPt: number;
+  let pageHeightPt: number;
+  let marginPt = 0;
+
+  if (hasHtmlToPdf) {
+    const pageSize = htmlToPdf.pageSize ?? DEFAULT_HTML_TO_PDF_OPTIONS.pageSize;
+    const orientation =
+      htmlToPdf.pageOrientation ??
+      (landscape ? 'landscape' : DEFAULT_HTML_TO_PDF_OPTIONS.pageOrientation);
+    const dims = resolvePageDimensionsPt(pageSize, orientation);
+    pageWidthPt = dims.width;
+    pageHeightPt = dims.height;
+    marginPt = MARGIN_PT[htmlToPdf.margin ?? DEFAULT_HTML_TO_PDF_OPTIONS.margin];
+  } else {
+    pageWidthPt = landscape ? 841.89 : 595.28;
+    pageHeightPt = landscape ? 595.28 : 841.89;
+  }
 
   const { host, cleanup } = makeIsolatedHost(cssWidthPx);
   const root = document.createElement('div');
   root.className = 'dt-html-root';
   root.style.width = `${cssWidthPx}px`;
-  root.style.padding = '48px';
+  if (hasHtmlToPdf) {
+    const horizPadPx = Math.round((marginPt / pageWidthPt) * cssWidthPx);
+    root.style.padding = `0px ${horizPadPx}px`;
+  } else {
+    root.style.padding = '48px';
+  }
   root.style.boxSizing = 'border-box';
   root.style.background = '#ffffff';
   root.style.color = '#111827';
   root.style.fontFamily = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
   root.style.lineHeight = '1.6';
 
-  const { styles, bodyHtml } = prepareHtmlForContainer(html);
+  const { styles, bodyHtml } = prepareHtmlForContainer(html, {
+    mediaMode,
+    viewportPx: cssWidthPx,
+  });
   if (styles.trim()) {
     const styleEl = document.createElement('style');
     styleEl.textContent = styles;
@@ -657,14 +1141,33 @@ export async function htmlStringToExactPdf(
     throwIfAborted(signal);
 
     const pdfDoc = await PDFDocument.create();
-    await appendSlicedCanvasPages(pdfDoc, fullCanvas, {
-      pageWidthPt,
-      pageHeightPt,
-      signal,
-      onSliceProgress: (fraction) => {
-        onProgress?.(0.45 + fraction * 0.5, 'process');
-      },
-    });
+    if (fileName) {
+      pdfDoc.setTitle(fileName);
+    }
+
+    if (htmlToPdf?.oneLongPage) {
+      await appendOneLongCanvasPage(pdfDoc, fullCanvas, {
+        pageWidthPt,
+        marginTopPt: marginPt,
+        marginBottomPt: marginPt,
+        signal,
+        onProgress: (fraction) => {
+          onProgress?.(0.45 + fraction * 0.5, 'process');
+        },
+      });
+    } else {
+      await appendSlicedCanvasPages(pdfDoc, fullCanvas, {
+        pageWidthPt,
+        pageHeightPt,
+        firstPageTopMarginPt: marginPt,
+        pageTopMarginPt: marginPt,
+        pageBottomMarginPt: marginPt,
+        signal,
+        onSliceProgress: (fraction) => {
+          onProgress?.(0.45 + fraction * 0.5, 'process');
+        },
+      });
+    }
 
     throwIfAborted(signal);
     const outBytes = await pdfDoc.save();

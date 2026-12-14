@@ -1,5 +1,6 @@
 import { unzipSync } from 'fflate';
 import { throwIfAborted, type ProgressCallback } from '../types';
+import type { OcrLanguage, OcrMode } from './options';
 import {
   DEFAULT_GRID_BORDER,
   inlineRunsToStyledRuns,
@@ -349,7 +350,13 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 export async function pdfLayoutToPptx(
   buffer: ArrayBuffer,
-  options: { ocr?: boolean; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: {
+    ocr?: boolean;
+    ocrMode?: OcrMode;
+    ocrLanguage?: OcrLanguage;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
 ): Promise<Uint8Array> {
   const { signal, onProgress } = options;
   const layout = await extractPdfDocumentLayout(buffer, options);

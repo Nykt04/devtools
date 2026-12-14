@@ -61,17 +61,32 @@ describe('matchTools', () => {
     }
   });
 
-  it('matches a single PDF to file-converter while excluding it for multiple PDFs', () => {
+  it('matches single and compatible multi-file inputs to file-converter while ranking pdf-merge first for PDFs', () => {
     const single = matchTools([{ name: 'doc.pdf', type: 'application/pdf' }]).map((t) => t.slug);
     expect(single).toContain('file-converter');
     expect(single).toContain('pdf-compressor');
 
-    const multi = matchTools([
+    const multiPdf = matchTools([
       { name: 'a.pdf', type: 'application/pdf' },
       { name: 'b.pdf', type: 'application/pdf' },
     ]).map((t) => t.slug);
-    expect(multi[0]).toBe('pdf-merge');
-    expect(multi).not.toContain('file-converter');
+    expect(multiPdf[0]).toBe('pdf-merge');
+    expect(multiPdf).toContain('file-converter');
+    expect(multiPdf).not.toContain('pdf-compressor');
+
+    const multiImages = matchTools([
+      { name: 'scan1.png', type: 'image/png' },
+      { name: 'scan2.jpg', type: 'image/jpeg' },
+    ]).map((t) => t.slug);
+    expect(multiImages).toContain('file-converter');
+    expect(multiImages[multiImages.length - 1]).toBe('zip-compressor');
+
+    const incompatible = matchTools([
+      { name: 'video.mp4', type: 'video/mp4' },
+      { name: 'doc.pdf', type: 'application/pdf' },
+    ]).map((t) => t.slug);
+    expect(incompatible).not.toContain('file-converter');
+    expect(incompatible).toEqual(['zip-compressor']);
   });
 });
 

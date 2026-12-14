@@ -1,5 +1,6 @@
 export type FileFormat =
   | 'pdf'
+  | 'pdfa'
   | 'docx'
   | 'pptx'
   | 'xlsx'
@@ -47,6 +48,14 @@ export const FORMAT_INFO: Record<FileFormat, FormatInfo> = {
     mime: 'application/pdf',
     category: 'Document',
     shortDesc: 'Portable Document Format',
+  },
+  pdfa: {
+    id: 'pdfa',
+    label: 'PDF/A',
+    ext: '.pdf',
+    mime: 'application/pdf',
+    category: 'Document',
+    shortDesc: 'Archival ISO PDF/A',
   },
   docx: {
     id: 'docx',
@@ -267,7 +276,8 @@ export const FORMAT_INFO: Record<FileFormat, FormatInfo> = {
 };
 
 export const TARGET_FORMATS: Record<FileFormat, FileFormat[]> = {
-  pdf: ['docx', 'xlsx', 'pptx', 'txt', 'md', 'html', 'png', 'jpg', 'webp'],
+  pdf: ['docx', 'xlsx', 'pptx', 'pdfa', 'txt', 'md', 'html', 'png', 'jpg', 'webp'],
+  pdfa: [],
   docx: ['pdf', 'html', 'md', 'txt'],
   pptx: ['pdf', 'docx', 'html', 'md', 'txt'],
   xlsx: ['csv', 'tsv', 'json', 'yaml', 'html', 'md', 'pdf', 'docx', 'txt'],
@@ -387,10 +397,47 @@ export function detectFormat(file: { name: string; type: string }): FileFormat |
   return null;
 }
 
+export const IMAGE_FORMATS: readonly FileFormat[] = [
+  'png',
+  'jpg',
+  'webp',
+  'avif',
+  'gif',
+  'bmp',
+];
+
+const IMAGE_FORMAT_SET = new Set<FileFormat>(IMAGE_FORMATS);
+
+export function isImageFormat(fmt: FileFormat): boolean {
+  return IMAGE_FORMAT_SET.has(fmt);
+}
+
 export function getFormatInfo(format: FileFormat): FormatInfo {
   return FORMAT_INFO[format];
 }
 
 export function getTargetFormats(source: FileFormat): FormatInfo[] {
   return TARGET_FORMATS[source].map((id) => FORMAT_INFO[id]);
+}
+
+export function getCommonTargetFormats(
+  files: ReadonlyArray<{ name: string; type: string }>,
+): FormatInfo[] {
+  if (files.length === 0) return [];
+
+  const firstSource = detectFormat(files[0]);
+  if (!firstSource) return [];
+
+  let common = [...TARGET_FORMATS[firstSource]];
+  if (common.length === 0) return [];
+
+  for (let i = 1; i < files.length; i++) {
+    const src = detectFormat(files[i]);
+    if (!src) return [];
+    const allowed = new Set<FileFormat>(TARGET_FORMATS[src]);
+    common = common.filter((id) => allowed.has(id));
+    if (common.length === 0) return [];
+  }
+
+  return common.map((id) => FORMAT_INFO[id]);
 }

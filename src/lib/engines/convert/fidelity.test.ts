@@ -501,4 +501,153 @@ describe('High-fidelity bidirectional conversion suite', () => {
       /corrupted/i,
     );
   });
+
+  it('positions table rows overflowing a 2-column break into Column 1 instead of overlapping Column 0', async () => {
+    const border = { style: 'solid' as const, widthPt: 0.5, colorHex: 'CBD5E1' };
+    const borders = { top: border, right: border, bottom: border, left: border };
+    const makeRow = (label: string, value: string, isHeader = false) => ({
+      isHeader,
+      cells: [
+        {
+          col: 0,
+          colSpan: 1,
+          rowSpan: 1,
+          borders,
+          paragraphs: [{ runs: [{ text: label, bold: isHeader }] }],
+        },
+        {
+          col: 1,
+          colSpan: 1,
+          rowSpan: 1,
+          borders,
+          paragraphs: [{ runs: [{ text: value, bold: isHeader }] }],
+        },
+      ],
+    });
+
+    const pdfBytes = await renderStyledDocumentToPdf({
+      sections: [
+        {
+          pageWidthPt: 600,
+          pageHeightPt: 320,
+          orientation: 'portrait',
+          marginsPt: { top: 36, right: 36, bottom: 36, left: 36 },
+          columns: { count: 2, gapPt: 24 },
+          blocks: [
+            ...Array.from({ length: 10 }, (_, i) => ({
+              type: 'paragraph' as const,
+              runs: [{ text: `COL0_LINE_${i}` }],
+            })),
+            {
+              type: 'table' as const,
+              colWidthsPt: [120, 120],
+              repeatHeaderRows: 1,
+              rows: [
+                makeRow('HDR_COL', 'HDR_VAL', true),
+                makeRow('ROW_1', 'VAL_1'),
+                makeRow('ROW_2', 'VAL_2'),
+                makeRow('ROW_3', 'VAL_3'),
+                makeRow('ROW_4', 'VAL_4'),
+                makeRow('OVERFLOW_ROW_5', 'OVERFLOW_VAL_5'),
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const { doc } = await openPdfDocument(pdfBytes);
+    try {
+      const page = await doc.getPage(1);
+      const tc = await page.getTextContent();
+      const items = tc.items.filter(
+        (it): it is { str: string; transform: number[] } =>
+          typeof it === 'object' && it !== null && 'str' in it && 'transform' in it,
+      );
+      const col0Item = items.find((it) => it.str.includes('COL0_LINE_0'));
+      const overflowItem = items.find((it) => it.str.includes('OVERFLOW_ROW_5'));
+      expect(col0Item).toBeDefined();
+      expect(overflowItem).toBeDefined();
+      expect(col0Item!.transform[4]).toBeLessThan(300);
+      expect(overflowItem!.transform[4]).toBeGreaterThan(300);
+      page.cleanup();
+    } finally {
+      await doc.destroy().catch(() => undefined);
+    }
+  });
+
+  it('preserves 2-column DOCX layout without fake tables when a PDF column contains a bordered table', async () => {
+    const border = { style: 'solid' as const, widthPt: 0.6, colorHex: 'CBD5E1' };
+    const borders = { top: border, right: border, bottom: border, left: border };
+    const makeCell = (col: number, text: string, bold = false) => ({
+      col,
+      colSpan: 1,
+      rowSpan: 1,
+      borders,
+      paragraphs: [{ runs: [{ text, bold }] }],
+    });
+
+    const pdfBytes = await renderStyledDocumentToPdf({
+      sections: [
+        {
+          pageWidthPt: 612,
+          pageHeightPt: 792,
+          orientation: 'portrait',
+          marginsPt: { top: 48, right: 48, bottom: 48, left: 48 },
+          columns: { count: 2, gapPt: 24 },
+          blocks: [
+            ...Array.from({ length: 24 }, (_, i) => ({
+              type: 'paragraph' as const,
+              runs: [{ text: `Left column study note number ${i + 1} with realistic prose length.` }],
+            })),
+            {
+              type: 'table' as const,
+              colWidthsPt: [80, 90, 76],
+              repeatHeaderRows: 1,
+              rows: [
+                {
+                  isHeader: true,
+                  cells: [
+                    makeCell(0, 'Law', true),
+                    makeCell(1, 'Formula', true),
+                    makeCell(2, 'Example', true),
+                  ],
+                },
+                {
+                  cells: [
+                    makeCell(0, 'Product'),
+                    makeCell(1, 'a^x * a^y'),
+                    makeCell(2, '2^3 * 2^2'),
+                  ],
+                },
+                {
+                  cells: [
+                    makeCell(0, 'Quotient'),
+                    makeCell(1, 'a^x / a^y'),
+                    makeCell(2, '2^5 / 2^2'),
+                  ],
+                },
+              ],
+            },
+            ...Array.from({ length: 8 }, (_, i) => ({
+              type: 'paragraph' as const,
+              runs: [{ text: `Right column follow-up paragraph ${i + 1} below the table.` }],
+            })),
+          ],
+        },
+      ],
+    });
+
+    const docxRes = await convertFile(makeFile(pdfBytes, 'two-col-with-table.pdf', 'application/pdf'), {
+      target: 'docx',
+    });
+    const entries = unzipSync(new Uint8Array(await docxRes.blob.arrayBuffer()));
+    const docXml = new TextDecoder().decode(entries['word/document.xml']);
+
+    expect(docXml).toMatch(/<w:cols[^>]*w:num="2"/);
+    expect((docXml.match(/<w:tbl\b/g) ?? []).length).toBe(1);
+    expect(docXml).toContain('Left column study note number 1');
+    expect(docXml).toContain('Right column follow-up paragraph 1');
+    expect(docXml).toContain('Quotient');
+  });
 });

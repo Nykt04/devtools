@@ -1,5 +1,6 @@
 import type Tesseract from 'tesseract.js';
 import { throwIfAborted, type ProgressCallback } from '../types';
+import type { OcrLanguage } from './options';
 import type { PositionedSpan } from './pdf-reader';
 
 export interface OcrColumnGutter {
@@ -49,11 +50,14 @@ const POTENTIAL_BULLET_RE = /^(?:[•◦▪▫●○■□©®°·*oeO@¢]|eo|e�
 
 let workerSingleton: Tesseract.Worker | null = null;
 let workerPromise: Promise<Tesseract.Worker> | null = null;
+let workerLanguage: OcrLanguage | null = null;
+let workerGeneration = 0;
 let activeProgressCb: ProgressCallback | undefined;
 
 const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
 
 export function resetOcrWorker(): void {
+  workerGeneration += 1;
   if (workerSingleton) {
     try {
       void workerSingleton.terminate();
@@ -63,28 +67,39 @@ export function resetOcrWorker(): void {
   }
   workerSingleton = null;
   workerPromise = null;
+  workerLanguage = null;
 }
 
 async function getOcrWorker(
+  language: OcrLanguage = 'eng',
   onProgress?: ProgressCallback,
   signal?: AbortSignal,
 ): Promise<Tesseract.Worker> {
   throwIfAborted(signal);
   activeProgressCb = onProgress;
 
+  if (workerLanguage !== null && workerLanguage !== language) {
+    resetOcrWorker();
+  }
+
   if (workerSingleton) {
     return workerSingleton;
   }
 
   if (!workerPromise) {
+    const generation = workerGeneration;
+    workerLanguage = language;
     workerPromise = (async () => {
       activeProgressCb?.(0.05, 'download');
       const { createWorker } = await import('tesseract.js');
       throwIfAborted(signal);
+      if (generation !== workerGeneration) {
+        throw new Error('OCR worker was superseded by a language change or reset.');
+      }
 
-      const worker = await createWorker('eng', undefined, {
+      const worker = await createWorker(language, undefined, {
         logger: (msg) => {
-          if (!activeProgressCb) return;
+          if (!activeProgressCb || generation !== workerGeneration) return;
           if (
             msg.status === 'loading tesseract core' ||
             msg.status === 'initializing tesseract' ||
@@ -103,11 +118,18 @@ async function getOcrWorker(
         throw new DOMException('Operation cancelled.', 'AbortError');
       }
 
+      if (generation !== workerGeneration) {
+        await worker.terminate().catch(() => undefined);
+        throw new Error('OCR worker was superseded by a language change or reset.');
+      }
+
       workerSingleton = worker;
       activeProgressCb?.(1, 'download');
       return worker;
     })().catch((err) => {
-      resetOcrWorker();
+      if (generation === workerGeneration) {
+        resetOcrWorker();
+      }
       throw err;
     });
   }
@@ -470,9 +492,9 @@ export async function ocrCanvasToLayout(
   canvas: HTMLCanvasElement,
   pageHeightPt: number,
   renderScale: number,
-  options: { signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: { language?: OcrLanguage; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
 ): Promise<OcrLayoutResult> {
-  const { signal, onProgress } = options;
+  const { language = 'eng', signal, onProgress } = options;
   throwIfAborted(signal);
 
   const handleAbort = () => {
@@ -481,7 +503,7 @@ export async function ocrCanvasToLayout(
   signal?.addEventListener('abort', handleAbort, { once: true });
 
   try {
-    const worker = await getOcrWorker(onProgress, signal);
+    const worker = await getOcrWorker(language, onProgress, signal);
     throwIfAborted(signal);
     const { PSM } = await import('tesseract.js');
 
@@ -653,7 +675,7 @@ export async function ocrCanvasToSpans(
   canvas: HTMLCanvasElement,
   pageHeightPt: number,
   renderScale: number,
-  options: { signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: { language?: OcrLanguage; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
 ): Promise<PositionedSpan[]> {
   const res = await ocrCanvasToLayout(canvas, pageHeightPt, renderScale, options);
   return res.spans;

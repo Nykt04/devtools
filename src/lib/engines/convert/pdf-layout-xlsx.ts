@@ -1,5 +1,6 @@
 import writeXlsxFile, { type CellObject, type Row, type Sheet } from 'write-excel-file/universal-single-thread';
 import { throwIfAborted, type ProgressCallback } from '../types';
+import type { OcrLanguage, OcrMode, PdfExcelSheetMode } from './options';
 import {
   extractPdfDocumentLayout,
   mergeWrappedLinesRuns,
@@ -187,11 +188,22 @@ function buildStyledExcelCell(cell: PdfTableCell, isHeaderRow: boolean): CellObj
   } as CellObject;
 }
 
-function tableToSheet(table: PdfDetectedTable, name: string): Sheet<Uint8Array> {
+interface BuiltSheetEntry {
+  sheet: Sheet<Uint8Array>;
+  meta: {
+    orientation: 'portrait' | 'landscape';
+    freezeHeader: boolean;
+    rowHeightsPt?: number[];
+  };
+}
+
+function buildTableGrid(table: PdfDetectedTable): {
+  grid: Row[];
+  maxCharsByCol: number[];
+} {
   const grid: Row[] = Array.from({ length: Math.max(1, table.rowCount) }, () =>
     Array.from({ length: Math.max(1, table.colCount) }, () => null),
   );
-
   const maxCharsByCol = Array.from({ length: table.colCount }, () => 8);
 
   for (const cell of table.cells) {
@@ -207,21 +219,105 @@ function tableToSheet(table: PdfDetectedTable, name: string): Sheet<Uint8Array> 
     }
   }
 
+  return { grid, maxCharsByCol };
+}
+
+function tableToSheetEntry(table: PdfDetectedTable, name: string): BuiltSheetEntry {
+  const { grid, maxCharsByCol } = buildTableGrid(table);
   const columns = Array.from({ length: table.colCount }, (_, c) => {
     const ptWidth = table.colWidthsPt[c] ?? 60;
     const width = Math.round(clamp(Math.max(ptWidth / 5.5, maxCharsByCol[c] + 3), 10, 52));
     return { width };
   });
+  const orientation = table.colCount > 6 ? ('landscape' as const) : ('portrait' as const);
 
   return {
-    sheet: name,
-    data: grid,
-    columns,
-    ...(table.colCount > 6 ? { orientation: 'landscape' as const } : {}),
+    sheet: {
+      sheet: name,
+      data: grid,
+      columns,
+      ...(orientation === 'landscape' ? { orientation: 'landscape' as const } : {}),
+    },
+    meta: {
+      orientation,
+      freezeHeader: table.rowCount > 1,
+      rowHeightsPt: table.rowHeightsPt,
+    },
   };
 }
 
-function pageTextToSheet(page: PdfPageLayout, name: string): Sheet<Uint8Array> {
+function mergeTablesToSheetEntry(tables: PdfDetectedTable[], name: string): BuiltSheetEntry {
+  if (tables.length === 1) {
+    return tableToSheetEntry(tables[0], name);
+  }
+
+  const maxColCount = Math.max(1, ...tables.map((t) => t.colCount));
+  const combinedGrid: Row[] = [];
+  const combinedRowHeights: number[] = [];
+  const colWidths = Array.from({ length: maxColCount }, () => 10);
+
+  let prevHeaderSig: string[] | null = null;
+
+  for (let tIdx = 0; tIdx < tables.length; tIdx++) {
+    const table = tables[tIdx];
+    const sig = tableHeaderSignature(table);
+    const matchesPrevHeader = Boolean(
+      prevHeaderSig &&
+        sig &&
+        prevHeaderSig.length === sig.length &&
+        sig.some((h) => h.length > 0) &&
+        prevHeaderSig.every((h, i) => h === sig[i]),
+    );
+
+    if (tIdx > 0 && !matchesPrevHeader) {
+      combinedGrid.push(Array.from({ length: maxColCount }, () => null));
+      combinedRowHeights.push(18);
+    }
+
+    const { grid, maxCharsByCol } = buildTableGrid(table);
+    for (let c = 0; c < table.colCount; c++) {
+      const ptWidth = table.colWidthsPt[c] ?? 60;
+      const width = Math.round(clamp(Math.max(ptWidth / 5.5, maxCharsByCol[c] + 3), 10, 52));
+      colWidths[c] = Math.max(colWidths[c], width);
+    }
+
+    const startRow = matchesPrevHeader && table.rowCount > 1 ? 1 : 0;
+    for (let r = startRow; r < grid.length; r++) {
+      const paddedRow: Row = [...grid[r]];
+      while (paddedRow.length < maxColCount) {
+        paddedRow.push(null);
+      }
+      combinedGrid.push(paddedRow);
+      combinedRowHeights.push(table.rowHeightsPt?.[r] ?? 18);
+    }
+
+    prevHeaderSig = sig;
+  }
+
+  if (combinedGrid.length === 0) {
+    combinedGrid.push(Array.from({ length: maxColCount }, () => null));
+    combinedRowHeights.push(18);
+  }
+
+  const columns = colWidths.map((width) => ({ width }));
+  const orientation = maxColCount > 6 ? ('landscape' as const) : ('portrait' as const);
+
+  return {
+    sheet: {
+      sheet: name,
+      data: combinedGrid,
+      columns,
+      ...(orientation === 'landscape' ? { orientation: 'landscape' as const } : {}),
+    },
+    meta: {
+      orientation,
+      freezeHeader: tables[0].rowCount > 1,
+      rowHeightsPt: combinedRowHeights,
+    },
+  };
+}
+
+function extractPageTextRows(page: PdfPageLayout): Row[] {
   const rows: Row[] = [];
   for (const slot of page.slots) {
     if (slot.kind !== 'text') continue;
@@ -239,21 +335,36 @@ function pageTextToSheet(page: PdfPageLayout, name: string): Sheet<Uint8Array> {
       },
     ]);
   }
+  return rows;
+}
+
+function pageTextToSheetEntry(page: PdfPageLayout, name: string): BuiltSheetEntry {
+  const rows = extractPageTextRows(page);
   if (rows.length === 0) {
     rows.push([{ type: String, value: '' }]);
   }
   return {
-    sheet: name,
-    data: rows,
-    columns: [{ width: 64 }],
+    sheet: {
+      sheet: name,
+      data: rows,
+      columns: [{ width: 64 }],
+    },
+    meta: { orientation: 'portrait', freezeHeader: false },
   };
 }
 
 export async function pdfToEditableXlsx(
   buffer: ArrayBuffer,
-  options: { ocr?: boolean; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: {
+    ocr?: boolean;
+    ocrMode?: OcrMode;
+    ocrLanguage?: OcrLanguage;
+    excelSheetMode?: PdfExcelSheetMode;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
 ): Promise<Uint8Array> {
-  const { signal, onProgress } = options;
+  const { excelSheetMode = 'auto', signal, onProgress } = options;
   const layout = await extractPdfDocumentLayout(buffer, options);
   throwIfAborted(signal);
 
@@ -266,13 +377,50 @@ export async function pdfToEditableXlsx(
     }
   }
 
-  const stitchedTables = stitchConsecutiveTables(tableEntries);
-  const sheets: Sheet<Uint8Array>[] =
-    stitchedTables.length > 0
-      ? stitchedTables.map((t, idx) =>
-          tableToSheet(t, stitchedTables.length === 1 ? 'Sheet1' : `Table ${idx + 1}`),
-        )
-      : layout.pages.map((page) => pageTextToSheet(page, `Page ${page.pageNum}`));
+  let builtEntries: BuiltSheetEntry[];
+
+  if (excelSheetMode === 'per-page') {
+    builtEntries = layout.pages.map((page) => {
+      const pageTables = page.slots
+        .filter((s): s is Extract<typeof s, { kind: 'table' }> => s.kind === 'table')
+        .map((s) => s.table);
+      const sheetName = `Page ${page.pageNum}`;
+      return pageTables.length > 0
+        ? mergeTablesToSheetEntry(pageTables, sheetName)
+        : pageTextToSheetEntry(page, sheetName);
+    });
+  } else if (excelSheetMode === 'single') {
+    const stitchedTables = stitchConsecutiveTables(tableEntries);
+    if (stitchedTables.length > 0) {
+      builtEntries = [mergeTablesToSheetEntry(stitchedTables, 'Sheet1')];
+    } else {
+      const allRows = layout.pages.flatMap(extractPageTextRows);
+      if (allRows.length === 0) {
+        allRows.push([{ type: String, value: '' }]);
+      }
+      builtEntries = [
+        {
+          sheet: {
+            sheet: 'Sheet1',
+            data: allRows,
+            columns: [{ width: 64 }],
+          },
+          meta: { orientation: 'portrait', freezeHeader: false },
+        },
+      ];
+    }
+  } else {
+    const stitchedTables = stitchConsecutiveTables(tableEntries);
+    builtEntries =
+      stitchedTables.length > 0
+        ? stitchedTables.map((t, idx) =>
+            tableToSheetEntry(t, stitchedTables.length === 1 ? 'Sheet1' : `Table ${idx + 1}`),
+          )
+        : layout.pages.map((page) => pageTextToSheetEntry(page, `Page ${page.pageNum}`));
+  }
+
+  const sheets = builtEntries.map((e) => e.sheet);
+  const sheetMetas = builtEntries.map((e) => e.meta);
 
   const writer =
     sheets.length === 1
@@ -284,16 +432,7 @@ export async function pdfToEditableXlsx(
       : writeXlsxFile(sheets as unknown as Parameters<typeof writeXlsxFile>[0]);
 
   const outBuf = await writer.toArrayBuffer();
-  const enhanced = enhanceXlsxPrintAndFreezeXml(
-    new Uint8Array(outBuf),
-    stitchedTables.length > 0
-      ? stitchedTables.map((t) => ({
-          orientation: t.colCount > 6 ? 'landscape' : 'portrait',
-          freezeHeader: t.rowCount > 1,
-          rowHeightsPt: t.rowHeightsPt,
-        }))
-      : layout.pages.map(() => ({ orientation: 'portrait' as const, freezeHeader: false })),
-  );
+  const enhanced = enhanceXlsxPrintAndFreezeXml(new Uint8Array(outBuf), sheetMetas);
   onProgress?.(1, 'process');
   return enhanced;
 }

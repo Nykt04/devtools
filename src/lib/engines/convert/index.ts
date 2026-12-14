@@ -1,5 +1,6 @@
+import { zipSync } from 'fflate';
 import { marked } from 'marked';
-import { replaceExt } from '@/lib/file-utils';
+import { dedupeName, replaceExt } from '@/lib/file-utils';
 import { throwIfAborted, type EngineResult, type ProgressCallback } from '../types';
 import {
   blocksToDocx,
@@ -13,14 +14,18 @@ import {
 import { docBlocksToStyledDocument, type StyledDocument } from './document-ir';
 import {
   detectFormat,
+  getCommonTargetFormats,
   getFormatInfo,
   getTargetFormats,
+  IMAGE_FORMATS,
+  isImageFormat,
   TARGET_FORMATS,
   type FileFormat,
   type FormatCategory,
   type FormatInfo,
 } from './formats';
 import { parseHtmlToStyledDocument } from './html-document-parser';
+import { imagesToPdf } from './images-to-pdf';
 import { convertImageTarget, convertMediaWithFfmpeg } from './media';
 import { readDocxToStyledDocument } from './ooxml-docx-reader';
 import { pdfLayoutToPptx, readPptxToStyledDocument } from './ooxml-pptx-codec';
@@ -30,7 +35,37 @@ import {
   workbookToStyledDocument,
   workbookToTableSheets,
 } from './ooxml-spreadsheet-reader';
+import {
+  DEFAULT_HTML_TO_PDF_OPTIONS,
+  DEFAULT_IMAGE_TO_PDF_OPTIONS,
+  DEFAULT_PDF_TO_IMAGE_OPTIONS,
+  DEFAULT_PDF_TO_PDFA_OPTIONS,
+  HTML_VIEWPORT_WIDTH_PX,
+  MARGIN_PT,
+  OCR_LANGUAGE_LABELS,
+  OCR_LANGUAGES,
+  PAGE_SIZE_PT,
+  resolvePageDimensionsPt,
+  type HtmlMediaMode,
+  type HtmlToPdfOptions,
+  type HtmlViewportPreset,
+  type ImageToPdfOptions,
+  type MarginPreset,
+  type OcrLanguage,
+  type OcrMode,
+  type PageOrientationOption,
+  type PageSizePreset,
+  type PdfALevel,
+  type PdfAMode,
+  type PdfExcelSheetMode,
+  type PdfImageMode,
+  type PdfImageQuality,
+  type PdfToImageOptions,
+  type PdfToPdfAOptions,
+  type ScanFilterMode,
+} from './options';
 import { extractPdfDocumentLayout, pdfDocumentLayoutToStyledDocument } from './pdf-layout';
+import { pdfToPdfA } from './pdf-pdfa';
 import { pdfToBlocks, pdfToImages } from './pdf-reader';
 import {
   styledDocumentToDocx,
@@ -52,15 +87,45 @@ import {
 import { renderStyledDocumentToPdf } from './vector-pdf-renderer';
 
 export {
+  DEFAULT_HTML_TO_PDF_OPTIONS,
+  DEFAULT_IMAGE_TO_PDF_OPTIONS,
+  DEFAULT_PDF_TO_IMAGE_OPTIONS,
+  DEFAULT_PDF_TO_PDFA_OPTIONS,
   detectFormat,
+  getCommonTargetFormats,
   getFormatInfo,
   getSpreadsheetSheetNames,
   getTargetFormats,
   getXlsxSheetNames,
+  HTML_VIEWPORT_WIDTH_PX,
+  IMAGE_FORMATS,
+  isImageFormat,
+  MARGIN_PT,
+  OCR_LANGUAGE_LABELS,
+  OCR_LANGUAGES,
+  PAGE_SIZE_PT,
+  resolvePageDimensionsPt,
   TARGET_FORMATS,
   type FileFormat,
   type FormatCategory,
   type FormatInfo,
+  type HtmlMediaMode,
+  type HtmlToPdfOptions,
+  type HtmlViewportPreset,
+  type ImageToPdfOptions,
+  type MarginPreset,
+  type OcrLanguage,
+  type OcrMode,
+  type PageOrientationOption,
+  type PageSizePreset,
+  type PdfALevel,
+  type PdfAMode,
+  type PdfExcelSheetMode,
+  type PdfImageMode,
+  type PdfImageQuality,
+  type PdfToImageOptions,
+  type PdfToPdfAOptions,
+  type ScanFilterMode,
 };
 
 export type ConversionFidelity = 'exact' | 'editable' | 'snapshot';
@@ -87,7 +152,16 @@ export interface ConvertOptions {
   target: FileFormat;
   fidelity?: ConversionFidelity;
   ocr?: boolean;
+  ocrMode?: OcrMode;
+  ocrLanguage?: OcrLanguage;
   sheetName?: string;
+  excelSheetMode?: PdfExcelSheetMode;
+  excelPageOrientation?: PageOrientationOption;
+  excelFitToWidth?: boolean;
+  imageToPdf?: ImageToPdfOptions;
+  htmlToPdf?: HtmlToPdfOptions;
+  pdfToImage?: PdfToImageOptions;
+  pdfToPdfA?: PdfToPdfAOptions;
   signal?: AbortSignal;
   onProgress?: ProgressCallback;
 }
@@ -121,6 +195,29 @@ function makeBlobResult(
 function fileStem(name: string): string {
   const idx = name.lastIndexOf('.');
   return idx > 0 ? name.slice(0, idx) : name;
+}
+
+function createMonotonicProgress(onProgress?: ProgressCallback): ProgressCallback | undefined {
+  if (!onProgress) return undefined;
+  let highWater = 0;
+  return (progress, phase) => {
+    const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : highWater;
+    if (clamped < highWater) return;
+    highWater = clamped;
+    onProgress(highWater, phase);
+  };
+}
+
+function scaleProgress(
+  onProgress: ProgressCallback | undefined,
+  start: number,
+  end: number,
+): ProgressCallback | undefined {
+  if (!onProgress) return undefined;
+  return (progress, phase) => {
+    const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+    onProgress(start + clamped * (end - start), phase);
+  };
 }
 
 async function renderStyledDocumentToTarget(
@@ -187,25 +284,47 @@ async function convertPdfSource(
   const {
     fidelity = defaultFidelityFor('pdf', target),
     ocr = true,
+    ocrMode,
+    ocrLanguage,
+    excelSheetMode,
+    pdfToImage,
+    pdfToPdfA: pdfToPdfAOptions,
     signal,
     onProgress,
   } = options;
 
   if (target === 'png' || target === 'jpg' || target === 'webp') {
-    return pdfToImages(file, target, { signal, onProgress });
+    return pdfToImages(file, target, { ...pdfToImage, signal, onProgress });
   }
 
   const buffer = await file.arrayBuffer();
   throwIfAborted(signal);
 
+  if (target === 'pdfa') {
+    return pdfToPdfA(buffer, file.name, { ...pdfToPdfAOptions, signal, onProgress });
+  }
+
   if (target === 'xlsx') {
     const { pdfToEditableXlsx } = await import('./pdf-layout-xlsx');
-    const bytes = await pdfToEditableXlsx(buffer, { ocr, signal, onProgress });
+    const bytes = await pdfToEditableXlsx(buffer, {
+      ocr,
+      ocrMode,
+      ocrLanguage,
+      excelSheetMode,
+      signal,
+      onProgress,
+    });
     return makeBlobResult(file, 'pdf', 'xlsx', bytes, 'PDF → XLSX (Editable)');
   }
 
   if (target === 'pptx') {
-    const bytes = await pdfLayoutToPptx(buffer, { ocr, signal, onProgress });
+    const bytes = await pdfLayoutToPptx(buffer, {
+      ocr,
+      ocrMode,
+      ocrLanguage,
+      signal,
+      onProgress,
+    });
     return makeBlobResult(file, 'pdf', 'pptx', bytes, 'PDF → PPTX (Editable)');
   }
 
@@ -216,7 +335,13 @@ async function convertPdfSource(
       return makeBlobResult(file, 'pdf', 'docx', bytes, 'PDF → DOCX (Snapshot)');
     }
     const { pdfToEditableDocx } = await import('./pdf-layout-docx');
-    const bytes = await pdfToEditableDocx(buffer, { ocr, signal, onProgress });
+    const bytes = await pdfToEditableDocx(buffer, {
+      ocr,
+      ocrMode,
+      ocrLanguage,
+      signal,
+      onProgress,
+    });
     return makeBlobResult(file, 'pdf', 'docx', bytes, 'PDF → DOCX (Editable)');
   }
 
@@ -226,20 +351,38 @@ async function convertPdfSource(
       const html = await pdfToExactHtml(buffer, fileStem(file.name), { signal, onProgress });
       return makeBlobResult(file, 'pdf', 'html', html, 'PDF → HTML (Snapshot)');
     }
-    const layout = await extractPdfDocumentLayout(buffer, { ocr, signal, onProgress });
+    const layout = await extractPdfDocumentLayout(buffer, {
+      ocr,
+      ocrMode,
+      ocrLanguage,
+      signal,
+      onProgress,
+    });
     const styled = pdfDocumentLayoutToStyledDocument(layout, fileStem(file.name));
     onProgress?.(1, 'process');
     return makeBlobResult(file, 'pdf', 'html', styledDocumentToHtml(styled), 'PDF → HTML (Editable)');
   }
 
   if (target === 'md') {
-    const layout = await extractPdfDocumentLayout(buffer, { ocr, signal, onProgress });
+    const layout = await extractPdfDocumentLayout(buffer, {
+      ocr,
+      ocrMode,
+      ocrLanguage,
+      signal,
+      onProgress,
+    });
     const styled = pdfDocumentLayoutToStyledDocument(layout, fileStem(file.name));
     onProgress?.(1, 'process');
     return makeBlobResult(file, 'pdf', 'md', styledDocumentToMarkdown(styled), 'PDF → MD (Editable)');
   }
 
-  const blocks = await pdfToBlocks(buffer, { ocr, signal, onProgress });
+  const blocks = await pdfToBlocks(buffer, {
+    ocr,
+    ocrMode,
+    ocrLanguage,
+    signal,
+    onProgress,
+  });
   onProgress?.(0.92, 'process');
   const result = await renderBlocksToTarget(blocks, file, 'pdf', target, { signal });
   onProgress?.(1, 'process');
@@ -267,7 +410,7 @@ async function convertDocxSource(
     throwIfAborted(signal);
     const res = await renderStyledDocumentToTarget(styled, file, 'docx', target, {
       signal,
-      onProgress,
+      onProgress: scaleProgress(onProgress, 0.15, 0.98),
       label: target === 'pdf' ? 'DOCX → PDF (1:1 Vector)' : undefined,
     });
     onProgress?.(1, 'process');
@@ -280,7 +423,12 @@ async function convertDocxSource(
     const html = await docxToHtml(buffer);
     throwIfAborted(signal);
     const styled = parseHtmlToStyledDocument(html, { title: fileStem(file.name) });
-    return renderStyledDocumentToTarget(styled, file, 'docx', target, { signal, onProgress });
+    const res = await renderStyledDocumentToTarget(styled, file, 'docx', target, {
+      signal,
+      onProgress: scaleProgress(onProgress, 0.15, 0.98),
+    });
+    onProgress?.(1, 'process');
+    return res;
   }
 }
 
@@ -298,7 +446,7 @@ async function convertPptxSource(
   throwIfAborted(signal);
   const res = await renderStyledDocumentToTarget(styled, file, 'pptx', target, {
     signal,
-    onProgress,
+    onProgress: scaleProgress(onProgress, 0.15, 0.98),
     label: target === 'pdf' ? 'PPTX → PDF (Vector)' : undefined,
   });
   onProgress?.(1, 'process');
@@ -320,9 +468,17 @@ async function convertTabularSource(
   if (source === 'xlsx' || source === 'xls') {
     const buffer = await file.arrayBuffer();
     throwIfAborted(signal);
+    const pdfLayoutOverrides =
+      target === 'pdf'
+        ? {
+            pageOrientation: options.excelPageOrientation,
+            fitToWidth: options.excelFitToWidth,
+          }
+        : undefined;
     const workbook = await readSpreadsheetWorkbook(buffer, {
       sheetName,
       formatHint: source,
+      ...pdfLayoutOverrides,
     });
     throwIfAborted(signal);
 
@@ -333,10 +489,13 @@ async function convertTabularSource(
       target === 'md' ||
       target === 'txt'
     ) {
-      const styled = workbookToStyledDocument(workbook, fileStem(file.name));
+      const styled = workbookToStyledDocument(workbook, {
+        title: fileStem(file.name),
+        ...pdfLayoutOverrides,
+      });
       const res = await renderStyledDocumentToTarget(styled, file, source, target, {
         signal,
-        onProgress,
+        onProgress: scaleProgress(onProgress, 0.25, 0.98),
         label: target === 'pdf' ? `${source.toUpperCase()} → PDF (1:1 Vector)` : undefined,
       });
       onProgress?.(1, 'process');
@@ -414,7 +573,10 @@ async function convertTabularSource(
     if (multi && sheet.name) blocks.push({ type: 'heading', level: 2, text: sheet.name });
     if (sheet.rows.length > 0) blocks.push({ type: 'table', rows: sheet.rows });
   }
-  const res = await renderBlocksToTarget(blocks, file, source, target, { signal, onProgress });
+  const res = await renderBlocksToTarget(blocks, file, source, target, {
+    signal,
+    onProgress: scaleProgress(onProgress, 0.55, 0.98),
+  });
   onProgress?.(1, 'process');
   return res;
 }
@@ -425,10 +587,14 @@ async function convertMarkupOrTextSource(
   target: FileFormat,
   options: ConvertOptions,
 ): Promise<EngineResult> {
-  const { fidelity = 'exact', signal, onProgress } = options;
+  const { fidelity = 'exact', htmlToPdf, signal, onProgress } = options;
   onProgress?.(0.15, 'process');
   const text = await file.text();
   throwIfAborted(signal);
+
+  if (source === 'html' && target === 'pdf' && !text.trim()) {
+    throw new Error('This HTML input is empty and has no content to convert.');
+  }
 
   if (
     source === 'html' &&
@@ -438,14 +604,22 @@ async function convertMarkupOrTextSource(
     /<[a-z][\s\S]*>/i.test(text)
   ) {
     const { htmlStringToExactPdf } = await import('./visual-render');
-    const bytes = await htmlStringToExactPdf(text, { signal, onProgress });
+    const bytes = await htmlStringToExactPdf(text, {
+      htmlToPdf,
+      fileName: fileStem(file.name),
+      signal,
+      onProgress: scaleProgress(onProgress, 0.15, 1),
+    });
     return makeBlobResult(file, 'html', 'pdf', bytes, 'HTML → PDF (Snapshot)');
   }
 
   if (source === 'txt') {
     const blocks = textToBlocks(text);
     onProgress?.(0.55, 'process');
-    const res = await renderBlocksToTarget(blocks, file, source, target, { signal, onProgress });
+    const res = await renderBlocksToTarget(blocks, file, source, target, {
+      signal,
+      onProgress: scaleProgress(onProgress, 0.55, 0.98),
+    });
     onProgress?.(1, 'process');
     return res;
   }
@@ -461,19 +635,49 @@ async function convertMarkupOrTextSource(
     return makeBlobResult(file, 'md', 'html', styledDocumentToHtml(styled));
   }
 
-  const styled = parseHtmlToStyledDocument(html, { title: fileStem(file.name) });
+  const styled = parseHtmlToStyledDocument(html, {
+    title: fileStem(file.name),
+    ...(source === 'html' && target === 'pdf' && htmlToPdf ? { htmlToPdf } : {}),
+  });
   onProgress?.(0.55, 'process');
   const res = await renderStyledDocumentToTarget(styled, file, source, target, {
     signal,
-    onProgress,
+    onProgress: scaleProgress(onProgress, 0.55, 0.98),
   });
   onProgress?.(1, 'process');
   return res;
 }
 
+export function validateHtmlOrUrlInput(raw: string): { kind: 'html'; html: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error('Paste HTML source code to convert to PDF.');
+  }
+
+  const looksLikeExplicitUrl = /^(?:https?|ftp):\/\//i.test(trimmed) || /^\/\//.test(trimmed);
+  const looksLikeBareUrl =
+    !trimmed.includes('<') &&
+    !/\s/.test(trimmed) &&
+    /^(?:www\.[^\s/]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s]*)?|localhost(?::\d+)?(?:[/?#][^\s]*)?)$/i.test(
+      trimmed,
+    );
+
+  if (looksLikeExplicitUrl || looksLikeBareUrl) {
+    throw new Error(
+      'Direct conversion of external URLs is blocked by browser privacy & CORS rules (zero server uploads). Save the webpage as .html or paste its HTML source instead.',
+    );
+  }
+
+  return { kind: 'html', html: raw };
+}
+
 export async function convertFile(file: File, options: ConvertOptions): Promise<EngineResult> {
   const { target, signal } = options;
   throwIfAborted(signal);
+
+  if (file.size === 0) {
+    throw new Error('This file is empty (0 bytes) and has no content to convert.');
+  }
 
   const source = detectFormat(file);
   if (!source) {
@@ -489,9 +693,14 @@ export async function convertFile(file: File, options: ConvertOptions): Promise<
     );
   }
 
-  if (source === 'pdf') return convertPdfSource(file, target, options);
-  if (source === 'docx') return convertDocxSource(file, target, options);
-  if (source === 'pptx') return convertPptxSource(file, target, options);
+  const safeOptions: ConvertOptions = {
+    ...options,
+    onProgress: createMonotonicProgress(options.onProgress),
+  };
+
+  if (source === 'pdf') return convertPdfSource(file, target, safeOptions);
+  if (source === 'docx') return convertDocxSource(file, target, safeOptions);
+  if (source === 'pptx') return convertPptxSource(file, target, safeOptions);
   if (
     source === 'xlsx' ||
     source === 'xls' ||
@@ -500,16 +709,123 @@ export async function convertFile(file: File, options: ConvertOptions): Promise<
     source === 'json' ||
     source === 'yaml'
   ) {
-    return convertTabularSource(file, source, target, options);
+    return convertTabularSource(file, source, target, safeOptions);
   }
   if (source === 'md' || source === 'html' || source === 'txt') {
-    return convertMarkupOrTextSource(file, source, target, options);
+    return convertMarkupOrTextSource(file, source, target, safeOptions);
   }
 
   const info = getFormatInfo(source);
   if (info.category === 'Image') {
-    return convertImageTarget(file, source, target, options);
+    return convertImageTarget(file, source, target, {
+      imageToPdf: safeOptions.imageToPdf,
+      signal: safeOptions.signal,
+      onProgress: safeOptions.onProgress,
+    });
   }
 
-  return convertMediaWithFfmpeg(file, source, target, options);
+  return convertMediaWithFfmpeg(file, source, target, safeOptions);
+}
+
+export async function convertImagesToPdf(
+  files: File[],
+  options: {
+    imageToPdf?: ImageToPdfOptions;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
+): Promise<EngineResult> {
+  return imagesToPdf(files, {
+    ...options,
+    onProgress: createMonotonicProgress(options.onProgress),
+  });
+}
+
+export async function convertBatch(files: File[], options: ConvertOptions): Promise<EngineResult> {
+  throwIfAborted(options.signal);
+
+  if (files.length === 0) {
+    throw new Error('Select at least one file to convert.');
+  }
+
+  const onProgress = createMonotonicProgress(options.onProgress);
+
+  if (files.length === 1) {
+    return convertFile(files[0], { ...options, onProgress });
+  }
+
+  const allImages = files.every((file) => {
+    const fmt = detectFormat(file);
+    return fmt !== null && isImageFormat(fmt);
+  });
+
+  if (allImages && options.target === 'pdf') {
+    return convertImagesToPdf(files, {
+      imageToPdf: options.imageToPdf,
+      signal: options.signal,
+      onProgress,
+    });
+  }
+
+  const commonTargets = getCommonTargetFormats(files);
+  if (!commonTargets.some((f) => f.id === options.target)) {
+    throw new Error(
+      commonTargets.length === 0
+        ? 'The selected files do not share a compatible target format.'
+        : `Converting all selected files to ${options.target.toUpperCase()} is not supported.`,
+    );
+  }
+
+  const usedNames = new Set<string>();
+  const zipEntries: Record<string, Uint8Array> = {};
+  let totalOriginalBytes = 0;
+
+  for (let i = 0; i < files.length; i++) {
+    throwIfAborted(options.signal);
+    if (i > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      throwIfAborted(options.signal);
+    }
+
+    const file = files[i];
+    totalOriginalBytes += file.size;
+
+    const startFrac = i / files.length;
+    const spanFrac = 1 / files.length;
+    const itemProgress = scaleProgress(onProgress, startFrac, startFrac + spanFrac);
+
+    let res: EngineResult;
+    try {
+      res = await convertFile(file, {
+        ...options,
+        onProgress: itemProgress,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      const msg = err instanceof Error ? err.message : String(err ?? 'Conversion failed.');
+      throw new Error(`${file.name}: ${msg}`);
+    }
+
+    throwIfAborted(options.signal);
+    const entryName = dedupeName(res.filename, usedNames);
+    zipEntries[entryName] = new Uint8Array(await res.blob.arrayBuffer());
+    onProgress?.((i + 1) / files.length, 'process');
+  }
+
+  throwIfAborted(options.signal);
+  const zipped = zipSync(zipEntries, { level: 1 });
+  const copy = new Uint8Array(zipped.byteLength);
+  copy.set(zipped);
+  const blob = new Blob([copy.buffer], { type: 'application/zip' });
+  onProgress?.(1, 'process');
+
+  return {
+    blob,
+    filename: `converted-${options.target}.zip`,
+    originalBytes: totalOriginalBytes,
+    outputBytes: blob.size,
+    engineLabel: `Batch → ${options.target.toUpperCase()} ZIP (${files.length})`,
+  };
 }

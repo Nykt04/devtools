@@ -26,6 +26,7 @@ import {
 } from 'docx';
 import { throwIfAborted, type ProgressCallback } from '../types';
 import type { InlineRun } from './blocks';
+import type { OcrLanguage, OcrMode } from './options';
 import {
   detectTextAlignment,
   extractPdfDocumentLayout,
@@ -518,7 +519,13 @@ function buildPageSections(page: PdfPageLayout): ISectionOptions[] {
 
 export async function pdfToEditableDocx(
   buffer: ArrayBuffer,
-  options: { ocr?: boolean; signal?: AbortSignal; onProgress?: ProgressCallback } = {},
+  options: {
+    ocr?: boolean;
+    ocrMode?: OcrMode;
+    ocrLanguage?: OcrLanguage;
+    signal?: AbortSignal;
+    onProgress?: ProgressCallback;
+  } = {},
 ): Promise<Uint8Array> {
   const { signal, onProgress } = options;
   const layout = await extractPdfDocumentLayout(buffer, options);
