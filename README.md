@@ -10,6 +10,7 @@ A privacy-first, 100% browser-local file and media utility hub built with Next.j
 - **PDF Compressor** (`pdf-compressor`) — Client-side page re-encoding via `pdfjs-dist` + `pdf-lib`
 - **PDF Merge** (`pdf-merge`) — Lossless multi-PDF reordering and merging via `pdf-lib`
 - **Unlock PDF** (`unlock-pdf`) — Authorized PDF password & restriction removal via `POST /api/unlock-pdf` (`@neslinesli93/qpdf-wasm`) with single-file and ZIP downloads
+- **PDF Converters** — Dedicated browser-local tools (`pdf-to-word`, `pdf-to-excel`, `pdf-to-powerpoint`, `pdf-to-jpg`, `pdf-to-pdfa`, `word-to-pdf`, `excel-to-pdf`, `powerpoint-to-pdf`, `jpg-to-pdf`, `html-to-pdf`) plus **Spreadsheet & Data Converter** (`data-converter`), **Markdown & Text Converter** (`markdown-converter`), **Audio & Video Converter** (`media-converter`), and the all-in-one **Universal File Converter** (`file-converter`)
 - **ZIP & File Compressor** (`zip-compressor`) — Fast client-side ZIP creation & extraction via `fflate`
 - **Design Toolkit** (`/design`) — 100% client-side UI design utilities (Phase 1 Color suite: **Color Tools**, **Palette Generator**, **Contrast Checker**, **Color Blindness Simulator**, **Color Extractor**)
 

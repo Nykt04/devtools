@@ -1,9 +1,24 @@
 import {
   ALL_SUPPORTED_EXTENSIONS,
   ALL_SUPPORTED_MIMES,
+  IMAGE_FORMATS,
+  acceptForFormats,
+  type FileFormat,
 } from '@/lib/engines/convert/formats';
 
-export type ToolCategory = 'Image' | 'Video' | 'PDF' | 'Files';
+export type ToolCategory =
+  | 'PDF'
+  | 'Convert from PDF'
+  | 'Convert to PDF'
+  | 'Image'
+  | 'Video & Audio'
+  | 'Files & Data';
+
+export interface ConverterPreset {
+  sourceFormats: readonly FileFormat[];
+  targetFormats: readonly FileFormat[];
+  allowHtmlPaste?: boolean;
+}
 
 export interface ToolFaq {
   q: string;
@@ -32,6 +47,45 @@ export interface ToolDef {
     block: number;
   };
   processingBadge?: string;
+  converterPreset?: ConverterPreset;
+}
+
+function makeConverterTool(spec: {
+  slug: string;
+  name: string;
+  category: ToolCategory;
+  tagline: string;
+  icon: string;
+  keywords: string[];
+  sourceFormats: readonly FileFormat[];
+  targetFormats: readonly FileFormat[];
+  allowHtmlPaste?: boolean;
+  seoTitle: string;
+  seoDescription: string;
+  faqs: ToolFaq[];
+  maxRecommendedMB?: { warn: number; block: number };
+}): ToolDef {
+  return {
+    slug: spec.slug,
+    name: spec.name,
+    category: spec.category,
+    tagline: spec.tagline,
+    icon: spec.icon,
+    keywords: spec.keywords,
+    accept: acceptForFormats(spec.sourceFormats),
+    multiple: true,
+    seo: {
+      title: spec.seoTitle,
+      description: spec.seoDescription,
+      faqs: spec.faqs,
+    },
+    maxRecommendedMB: spec.maxRecommendedMB ?? { warn: 50, block: 150 },
+    converterPreset: {
+      sourceFormats: spec.sourceFormats,
+      targetFormats: spec.targetFormats,
+      allowHtmlPaste: spec.allowHtmlPaste,
+    },
+  };
 }
 
 export const tools: ToolDef[] = [
@@ -104,7 +158,7 @@ export const tools: ToolDef[] = [
   {
     slug: 'video-compressor',
     name: 'Video Compressor',
-    category: 'Video',
+    category: 'Video & Audio',
     tagline: 'Reduce MP4, MOV, and WebM video size with browser-local FFmpeg.',
     icon: 'Video',
     keywords: ['compress video', 'mp4', 'mov', 'webm', 'mkv', 'shrink video', 'ffmpeg'],
@@ -244,7 +298,7 @@ export const tools: ToolDef[] = [
   {
     slug: 'zip-compressor',
     name: 'ZIP & File Compressor',
-    category: 'Files',
+    category: 'Files & Data',
     tagline: 'Bundle files into a ZIP archive or extract existing ZIPs locally.',
     icon: 'FileArchive',
     keywords: ['zip', 'unzip', 'compress files', 'archive', 'extract zip', 'bundle'],
@@ -277,7 +331,7 @@ export const tools: ToolDef[] = [
   {
     slug: 'file-converter',
     name: 'Universal File Converter',
-    category: 'Files',
+    category: 'Files & Data',
     tagline:
       'Batch convert PDF, Word, PowerPoint, Excel, HTML, JPG/Scan to PDF, PDF/A, OCR, and media locally.',
     icon: 'ArrowLeftRight',
@@ -350,6 +404,337 @@ export const tools: ToolDef[] = [
     },
     maxRecommendedMB: { warn: 50, block: 150 },
   },
+  // Convert from PDF
+  makeConverterTool({
+    slug: 'pdf-to-word',
+    name: 'PDF to Word',
+    category: 'Convert from PDF',
+    tagline: 'Convert PDFs into editable Word (.docx) documents with optional local OCR.',
+    icon: 'FileText',
+    keywords: ['pdf to word', 'pdf to docx', 'editable docx', 'ocr pdf', 'convert pdf'],
+    sourceFormats: ['pdf'],
+    targetFormats: ['docx'],
+    seoTitle: 'Free PDF to Word Converter (.docx) — Local Browser Tool with OCR',
+    seoDescription:
+      'Convert PDF files into editable Word (.docx) documents directly in your browser with multi-language local OCR. Zero uploads and instant download.',
+    faqs: [
+      {
+        q: 'Can I convert scanned PDFs to editable Word?',
+        a: 'Yes. Enable Auto or Force OCR to run browser-local Tesseract OCR on scanned pages without uploading files to any server.',
+      },
+      {
+        q: 'What is the difference between Editable and Visual modes?',
+        a: 'Editable mode reconstructs selectable text, tables, links, and images in .docx. Visual mode embeds each page as a crisp image for pixel-identical layouts.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'pdf-to-excel',
+    name: 'PDF to Excel',
+    category: 'Convert from PDF',
+    tagline: 'Extract PDF tables into editable Excel (.xlsx) workbooks with single or per-page sheets.',
+    icon: 'FileSpreadsheet',
+    keywords: ['pdf to excel', 'pdf to xlsx', 'extract pdf table', 'pdf spreadsheet'],
+    sourceFormats: ['pdf'],
+    targetFormats: ['xlsx'],
+    seoTitle: 'Free PDF to Excel Converter (.xlsx) — Extract Tables Locally',
+    seoDescription:
+      'Turn PDF tables into structured Excel (.xlsx) spreadsheets directly in your browser. Preserves merged cells, borders, numbers, and currencies with zero uploads.',
+    faqs: [
+      {
+        q: 'How are multi-page PDF tables organized in Excel?',
+        a: 'Choose Auto to stitch matching tables across pages, One Sheet to merge everything together, or Multiple Sheets to place each PDF page on its own tab.',
+      },
+      {
+        q: 'Are numeric and currency columns kept as real Excel numbers?',
+        a: 'Yes. Detected numbers, percentages, currencies, and dates are written as typed spreadsheet values rather than plain text.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'pdf-to-powerpoint',
+    name: 'PDF to PowerPoint',
+    category: 'Convert from PDF',
+    tagline: 'Turn PDF decks into editable PowerPoint (.pptx) slides locally in your browser.',
+    icon: 'Presentation',
+    keywords: ['pdf to powerpoint', 'pdf to pptx', 'pdf to slides', 'convert pdf deck'],
+    sourceFormats: ['pdf'],
+    targetFormats: ['pptx'],
+    seoTitle: 'Free PDF to PowerPoint Converter (.pptx) — Editable Local Slides',
+    seoDescription:
+      'Convert PDF presentations into editable PowerPoint (.pptx) slides right in your browser, keeping text, tables, links, and embedded images private.',
+    faqs: [
+      {
+        q: 'Are slides editable in PowerPoint and Google Slides?',
+        a: 'Yes. Each PDF page is reconstructed as native PowerPoint text boxes, tables, hyperlinks, and images.',
+      },
+      {
+        q: 'Can I batch convert multiple PDFs to PPTX at once?',
+        a: 'Yes. Drop multiple PDF files to convert them together and download the results bundled in a single ZIP archive.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'pdf-to-jpg',
+    name: 'PDF to Image',
+    category: 'Convert from PDF',
+    tagline: 'Render PDF pages to JPG, PNG, or WebP — or extract embedded raster images.',
+    icon: 'FileImage',
+    keywords: ['pdf to jpg', 'pdf to png', 'pdf to webp', 'pdf to image', 'extract pdf images'],
+    sourceFormats: ['pdf'],
+    targetFormats: ['jpg', 'png', 'webp'],
+    seoTitle: 'Free PDF to JPG, PNG & WebP Converter — Local Page & Image Extractor',
+    seoDescription:
+      'Convert PDF pages into high-resolution JPG, PNG, or WebP images, or extract original embedded photos locally in your browser with zero uploads.',
+    faqs: [
+      {
+        q: 'What is the difference between Pages to Images and Extract Embedded Images?',
+        a: 'Pages to Images renders every full PDF page at normal (~144 DPI) or high (~250–300 DPI) quality. Extract Embedded Images pulls out original raster photos stored inside the PDF.',
+      },
+      {
+        q: 'How do multi-page PDFs download?',
+        a: 'Single-page PDFs download directly as an image; multi-page PDFs automatically bundle every exported image into one ZIP archive.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'pdf-to-pdfa',
+    name: 'PDF to PDF/A',
+    category: 'Convert from PDF',
+    tagline: 'Convert PDFs into archival ISO PDF/A (1b, 2b, or 3b) with XMP & sRGB ICC profile.',
+    icon: 'FileCheck2',
+    keywords: ['pdf to pdfa', 'pdf/a', 'archival pdf', 'iso 19005', 'pdfa-2b'],
+    sourceFormats: ['pdf'],
+    targetFormats: ['pdfa'],
+    seoTitle: 'Free PDF to PDF/A Archival Converter (1b, 2b, 3b) — Local Browser Tool',
+    seoDescription:
+      'Convert standard PDFs into long-term archival PDF/A-1b, PDF/A-2b, or PDF/A-3b files locally with embedded sRGB ICC profiles and XMP metadata.',
+    faqs: [
+      {
+        q: 'Which PDF/A conformance level should I pick?',
+        a: 'PDF/A-2b (ISO 19005-2) is recommended for most modern documents. Pick PDF/A-1b for strict legacy compatibility or PDF/A-3b if keeping embedded files.',
+      },
+      {
+        q: 'When should I use Preserve Vectors vs Flatten?',
+        a: 'Preserve Vectors keeps selectable text and vector graphics while injecting PDF/A metadata. Flatten rasterizes pages to self-contained sRGB when problematic fonts exist.',
+      },
+    ],
+  }),
+  // Convert to PDF
+  makeConverterTool({
+    slug: 'word-to-pdf',
+    name: 'Word to PDF',
+    category: 'Convert to PDF',
+    tagline: 'Convert Word (.docx) documents into 1:1 selectable vector PDFs locally.',
+    icon: 'FileText',
+    keywords: ['word to pdf', 'docx to pdf', 'convert word to pdf', 'microsoft word pdf'],
+    sourceFormats: ['docx'],
+    targetFormats: ['pdf'],
+    seoTitle: 'Free Word to PDF Converter (.docx) — 1:1 Local Browser Conversion',
+    seoDescription:
+      'Convert Microsoft Word (.docx) files into crisp, selectable PDF documents 100% locally in your browser with headers, tables, links, and pagination preserved.',
+    faqs: [
+      {
+        q: 'Are legacy .doc files supported?',
+        a: 'Browser-local conversion supports modern .docx files. Save older binary .doc files as .docx in Word or LibreOffice before converting.',
+      },
+      {
+        q: 'Does Word to PDF preserve selectable text and hyperlinks?',
+        a: 'Yes. 1:1 Exact Layout writes real vector text, Unicode fonts, links, headers/footers, and paginated tables directly to PDF.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'excel-to-pdf',
+    name: 'Excel to PDF',
+    category: 'Convert to PDF',
+    tagline: 'Convert Excel (.xlsx & .xls) spreadsheets into fit-to-width vector PDFs.',
+    icon: 'FileSpreadsheet',
+    keywords: ['excel to pdf', 'xlsx to pdf', 'xls to pdf', 'spreadsheet to pdf'],
+    sourceFormats: ['xlsx', 'xls'],
+    targetFormats: ['pdf'],
+    seoTitle: 'Free Excel to PDF Converter (.xlsx & .xls) — Fit-to-Width Local Export',
+    seoDescription:
+      'Export Excel (.xlsx and legacy .xls) workbooks to crisp selectable PDF pages in your browser with sheet selection, orientation, and fit-to-width controls.',
+    faqs: [
+      {
+        q: 'Can I export a single sheet or all sheets?',
+        a: 'Yes. Multi-sheet workbooks let you pick a specific sheet or export all sheets into one combined PDF.',
+      },
+      {
+        q: 'How do I prevent wide tables from splitting across pages?',
+        a: 'Keep Fit-to-width enabled and pick Landscape (or Auto) orientation so wide spreadsheets scale cleanly onto each PDF page.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'powerpoint-to-pdf',
+    name: 'PowerPoint to PDF',
+    category: 'Convert to PDF',
+    tagline: 'Convert PowerPoint (.pptx) slide decks into shareable PDFs locally.',
+    icon: 'Presentation',
+    keywords: ['powerpoint to pdf', 'pptx to pdf', 'slides to pdf', 'deck to pdf'],
+    sourceFormats: ['pptx'],
+    targetFormats: ['pdf'],
+    seoTitle: 'Free PowerPoint to PDF Converter (.pptx) — Private Browser Tool',
+    seoDescription:
+      'Convert PowerPoint (.pptx) presentations into PDF files directly in your browser with zero server uploads or watermarks.',
+    faqs: [
+      {
+        q: 'Does PowerPoint to PDF keep slide text selectable?',
+        a: 'Yes. Slide text, lists, tables, and embedded images are rendered into a clean, shareable PDF document locally.',
+      },
+      {
+        q: 'Can I convert multiple .pptx decks at once?',
+        a: 'Yes. Queue multiple .pptx files to batch convert them into a deduplicated ZIP archive.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'jpg-to-pdf',
+    name: 'Image / Scan to PDF',
+    category: 'Convert to PDF',
+    tagline: 'Combine JPG, PNG, WebP, AVIF, GIF, or BMP scans into an ordered PDF with scan filters.',
+    icon: 'FileImage',
+    keywords: ['jpg to pdf', 'png to pdf', 'image to pdf', 'scan to pdf', 'photos to pdf'],
+    sourceFormats: IMAGE_FORMATS,
+    targetFormats: ['pdf'],
+    seoTitle: 'Free Image & Scan to PDF Converter (JPG, PNG, WebP) — Local Browser Tool',
+    seoDescription:
+      'Merge one or more JPG, PNG, WebP, AVIF, GIF, or BMP images into a custom PDF with page reordering, margins, A4/Letter sizing, and document scan filters.',
+    faqs: [
+      {
+        q: 'Can I reorder images before creating the PDF?',
+        a: 'Yes. Use the Up/Down controls on the queue to arrange pages in exact order, or switch to Separate PDFs (ZIP) to export one PDF per image.',
+      },
+      {
+        q: 'What do the scan filters do?',
+        a: 'Grayscale and High-Contrast B&W Document filters clean up photographed receipts, notes, and whiteboard scans right in your browser.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'html-to-pdf',
+    name: 'HTML to PDF',
+    category: 'Convert to PDF',
+    tagline: 'Convert .html files or pasted HTML source into paginated or one-long-page PDFs.',
+    icon: 'FileCode2',
+    keywords: ['html to pdf', 'webpage to pdf', 'paste html to pdf', 'convert html'],
+    sourceFormats: ['html'],
+    targetFormats: ['pdf'],
+    allowHtmlPaste: true,
+    seoTitle: 'Free HTML to PDF Converter — Upload or Paste HTML Locally',
+    seoDescription:
+      'Turn local .html files or pasted HTML source into PDF documents with desktop/mobile viewport presets, print media mode, and one-long-page capture.',
+    faqs: [
+      {
+        q: 'Can I paste HTML directly without uploading a file?',
+        a: 'Yes. Switch to the Paste HTML / URL tab, paste your HTML markup, and convert straight to PDF.',
+      },
+      {
+        q: 'Why are external URLs not fetched automatically?',
+        a: 'DevTools runs 100% client-side with zero server proxies. Save any webpage as .html or paste its source to convert privately.',
+      },
+    ],
+  }),
+  // Data & Markdown Converters
+  makeConverterTool({
+    slug: 'data-converter',
+    name: 'Spreadsheet & Data Converter',
+    category: 'Files & Data',
+    tagline: 'Convert between Excel (.xlsx/.xls), CSV, TSV, JSON, YAML, Markdown, HTML, and PDF.',
+    icon: 'Table2',
+    keywords: [
+      'csv to json',
+      'json to csv',
+      'csv to xlsx',
+      'xlsx to csv',
+      'json to yaml',
+      'yaml to json',
+      'data converter',
+      'spreadsheet converter',
+    ],
+    sourceFormats: ['xlsx', 'xls', 'csv', 'tsv', 'json', 'yaml'],
+    targetFormats: ['xlsx', 'csv', 'tsv', 'json', 'yaml', 'html', 'md', 'pdf', 'docx', 'txt'],
+    seoTitle: 'Free Spreadsheet & Data Converter (CSV, JSON, YAML, Excel) — Local Tool',
+    seoDescription:
+      'Convert CSV, TSV, JSON, YAML, and Excel (.xlsx/.xls) files cleanly in your browser with multi-sheet support and batch ZIP exports.',
+    faqs: [
+      {
+        q: 'Which tabular and structured data formats are supported?',
+        a: 'Convert freely between Excel (.xlsx/.xls), CSV, TSV, JSON, and YAML, or export tables directly to HTML, Markdown, Word, or PDF.',
+      },
+      {
+        q: 'Is my spreadsheet or config data ever sent to a server?',
+        a: 'Never. All parsing and serialization runs strictly in browser memory.',
+      },
+    ],
+  }),
+  makeConverterTool({
+    slug: 'markdown-converter',
+    name: 'Markdown & Text Converter',
+    category: 'Files & Data',
+    tagline: 'Convert Markdown (.md), Plain Text (.txt), and HTML into PDF, Word, HTML, or Markdown.',
+    icon: 'FileText',
+    keywords: [
+      'markdown to pdf',
+      'md to pdf',
+      'markdown to docx',
+      'markdown to html',
+      'html to markdown',
+      'txt to pdf',
+    ],
+    sourceFormats: ['md', 'txt', 'html'],
+    targetFormats: ['pdf', 'docx', 'html', 'md', 'txt'],
+    allowHtmlPaste: true,
+    seoTitle: 'Free Markdown & Text Converter (MD, TXT, HTML to PDF/Word) — Local Tool',
+    seoDescription:
+      'Convert Markdown, HTML, and plain text files into formatted PDF, Word (.docx), standalone HTML, or clean Markdown right in your browser.',
+    faqs: [
+      {
+        q: 'Does Markdown to PDF preserve headings, lists, and code blocks?',
+        a: 'Yes. Markdown is parsed locally into structured headings, paragraphs, tables, lists, and code blocks before exporting to PDF, Word, or HTML.',
+      },
+      {
+        q: 'Can I convert HTML back to Markdown?',
+        a: 'Yes. Drop an .html file (or paste HTML) and choose Markdown as the target format.',
+      },
+    ],
+  }),
+  // Audio & Video Converter
+  makeConverterTool({
+    slug: 'media-converter',
+    name: 'Audio & Video Converter',
+    category: 'Video & Audio',
+    tagline: 'Convert MP4, MOV, WebM, MKV, AVI, MP3, WAV, OGG, M4A, FLAC, and Video to GIF locally.',
+    icon: 'Clapperboard',
+    keywords: [
+      'mp4 to mp3',
+      'video to gif',
+      'mov to mp4',
+      'webm to mp4',
+      'wav to mp3',
+      'flac to mp3',
+      'audio converter',
+      'video converter',
+    ],
+    sourceFormats: ['mp4', 'mov', 'webm', 'mkv', 'avi', 'mp3', 'wav', 'ogg', 'm4a', 'flac'],
+    targetFormats: ['mp4', 'webm', 'mp3', 'wav', 'ogg', 'm4a', 'gif'],
+    maxRecommendedMB: { warn: 150, block: 350 },
+    seoTitle: 'Free Audio & Video Converter (MP4, MP3, WAV, GIF) — Local FFmpeg WASM',
+    seoDescription:
+      'Convert videos and audio files (MP4, MOV, WebM, MKV, AVI, MP3, WAV, OGG, M4A, FLAC) or turn clips into animated GIFs locally via browser FFmpeg.',
+    faqs: [
+      {
+        q: 'Are large video or audio files uploaded anywhere?',
+        a: 'No. Conversion runs on your device using FFmpeg WebAssembly (~30 MB downloaded once and cached offline).',
+      },
+      {
+        q: 'Can I extract MP3 or WAV audio from a video?',
+        a: 'Yes. Drop any MP4, MOV, WebM, MKV, or AVI clip and choose MP3 or WAV as the target format.',
+      },
+    ],
+  }),
 ];
 
 export function getTool(slug: string): ToolDef | undefined {

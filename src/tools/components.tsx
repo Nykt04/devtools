@@ -2,6 +2,7 @@
 
 import type { ComponentType } from 'react';
 import dynamic from 'next/dynamic';
+import { getTool } from '@/tools/registry';
 
 function ToolLoadingSpinner() {
   return (
@@ -11,6 +12,11 @@ function ToolLoadingSpinner() {
     </div>
   );
 }
+
+const FileConverterWorkspace = dynamic<{ slug?: string }>(() => import('./file-converter'), {
+  ssr: false,
+  loading: () => <ToolLoadingSpinner />,
+});
 
 export const toolComponents: Record<string, ComponentType> = {
   'image-compressor': dynamic(() => import('./image-compressor'), {
@@ -41,13 +47,13 @@ export const toolComponents: Record<string, ComponentType> = {
     ssr: false,
     loading: () => <ToolLoadingSpinner />,
   }),
-  'file-converter': dynamic(() => import('./file-converter'), {
-    ssr: false,
-    loading: () => <ToolLoadingSpinner />,
-  }),
 };
 
 export function ToolWorkspace({ slug }: { slug: string }) {
+  const tool = getTool(slug);
+  if (slug === 'file-converter' || tool?.converterPreset) {
+    return <FileConverterWorkspace slug={slug} />;
+  }
   const Component = toolComponents[slug];
   if (!Component) return null;
   return <Component />;

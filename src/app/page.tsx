@@ -8,7 +8,14 @@ import { BRAND, getSiteUrl } from '@/lib/brand';
 import { APP_VERSION } from '@/lib/release';
 import { tools, type ToolCategory } from '@/tools/registry';
 
-const CATEGORIES: ToolCategory[] = ['Image', 'Video', 'PDF', 'Files'];
+const CATEGORIES: ToolCategory[] = [
+  'PDF',
+  'Convert from PDF',
+  'Convert to PDF',
+  'Image',
+  'Video & Audio',
+  'Files & Data',
+];
 
 export default function HomePage() {
   const siteUrl = getSiteUrl();
@@ -68,10 +75,6 @@ export default function HomePage() {
           <a href="#tools" className="nb-btn nb-btn-secondary text-sm">
             Browse {tools.length} tools
           </a>
-          <Link href="/design" className="nb-btn nb-btn-secondary text-sm">
-            <Palette className="h-4 w-4" />
-            Design Toolkit
-          </Link>
         </div>
       </section>
 

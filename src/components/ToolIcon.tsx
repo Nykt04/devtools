@@ -2,17 +2,25 @@
 
 import {
   ArrowLeftRight,
+  Clapperboard,
   Contrast,
   Eraser,
   Eye,
   FileArchive,
+  FileCheck2,
+  FileCode2,
   FileDown,
+  FileImage,
   Files,
+  FileSpreadsheet,
+  FileText,
   Image as ImageIcon,
   ImageDown,
   Palette,
   Pipette,
+  Presentation,
   SwatchBook,
+  Table2,
   Unlock,
   Video,
   Wrench,
@@ -53,6 +61,22 @@ export function ToolIcon({ name, className = 'w-5 h-5' }: ToolIconProps) {
       return <Eye className={className} />;
     case 'Image':
       return <ImageIcon className={className} />;
+    case 'FileText':
+      return <FileText className={className} />;
+    case 'FileSpreadsheet':
+      return <FileSpreadsheet className={className} />;
+    case 'Presentation':
+      return <Presentation className={className} />;
+    case 'FileImage':
+      return <FileImage className={className} />;
+    case 'FileCheck2':
+      return <FileCheck2 className={className} />;
+    case 'FileCode2':
+      return <FileCode2 className={className} />;
+    case 'Table2':
+      return <Table2 className={className} />;
+    case 'Clapperboard':
+      return <Clapperboard className={className} />;
     default:
       return <Wrench className={className} />;
   }

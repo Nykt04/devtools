@@ -441,3 +441,30 @@ export function getCommonTargetFormats(
 
   return common.map((id) => FORMAT_INFO[id]);
 }
+
+export function acceptForFormats(formats: readonly FileFormat[]): {
+  mimeTypes: string[];
+  extensions: string[];
+} {
+  const allowed = new Set<FileFormat>(formats);
+  const extensions = Object.entries(EXT_ALIAS)
+    .filter(([, fmt]) => allowed.has(fmt))
+    .map(([ext]) => ext);
+  const mimeTypes = Object.entries(MIME_ALIAS)
+    .filter(([, fmt]) => allowed.has(fmt))
+    .map(([mime]) => mime);
+  return { mimeTypes, extensions };
+}
+
+export function filterTargetsForPreset(
+  common: readonly FormatInfo[],
+  allowedTargets?: readonly FileFormat[],
+): FormatInfo[] {
+  if (!allowedTargets || allowedTargets.length === 0) {
+    return [...common];
+  }
+  const byId = new Map(common.map((info) => [info.id, info]));
+  return allowedTargets
+    .map((id) => byId.get(id))
+    .filter((info): info is FormatInfo => Boolean(info));
+}

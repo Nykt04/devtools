@@ -8,6 +8,9 @@
 
 ## Tools
 - [Universal File Converter](/tools/file-converter): Batch convert PDF ↔ Word (.docx), PowerPoint (.pptx), Excel (.xlsx/.xls), PDF/A (1b/2b/3b), CSV, TSV, JSON, YAML, Markdown, HTML, images (PNG/JPG/WebP/AVIF/GIF/BMP), and audio/video (FFmpeg WASM) with multi-language local OCR.
+- [Convert from PDF](/tools/pdf-to-word): Dedicated single-purpose converters for [PDF to Word](/tools/pdf-to-word), [PDF to Excel](/tools/pdf-to-excel), [PDF to PowerPoint](/tools/pdf-to-powerpoint), [PDF to Image](/tools/pdf-to-jpg), and [PDF to PDF/A](/tools/pdf-to-pdfa).
+- [Convert to PDF](/tools/word-to-pdf): Dedicated single-purpose converters for [Word to PDF](/tools/word-to-pdf), [Excel to PDF](/tools/excel-to-pdf), [PowerPoint to PDF](/tools/powerpoint-to-pdf), [Image / Scan to PDF](/tools/jpg-to-pdf), and [HTML to PDF](/tools/html-to-pdf).
+- [Data, Markdown & Media Converters](/tools/data-converter): Dedicated converters for [Spreadsheet & Data](/tools/data-converter), [Markdown & Text](/tools/markdown-converter), and [Audio & Video](/tools/media-converter).
 - [Image Compressor & Converter](/tools/image-compressor): Shrink and convert PNG, JPEG, WebP, and AVIF images locally.
 - [Background Remover](/tools/background-remover): Remove image backgrounds on-device using local AI segmentation.
 - [Video Compressor](/tools/video-compressor): Reduce MP4, MOV, WebM, MKV, and AVI video sizes locally with FFmpeg WebAssembly.

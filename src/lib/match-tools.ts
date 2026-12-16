@@ -1,4 +1,7 @@
-import { getCommonTargetFormats } from '@/lib/engines/convert/formats';
+import {
+  filterTargetsForPreset,
+  getCommonTargetFormats,
+} from '@/lib/engines/convert/formats';
 import { tools, type ToolDef } from '@/tools/registry';
 
 export interface FileLike {
@@ -48,22 +51,25 @@ export function matchTools(files: FileLike[]): ToolDef[] {
   const matched = tools.filter((tool) => {
     if (files.length > 1 && !tool.multiple) return false;
     if (!files.every((file) => fileMatchesTool(file, tool))) return false;
-    if (files.length > 1 && tool.slug === 'file-converter') {
-      return getCommonTargetFormats(files).length > 0;
+    if (files.length > 1 && (tool.slug === 'file-converter' || tool.converterPreset)) {
+      return (
+        filterTargetsForPreset(
+          getCommonTargetFormats(files),
+          tool.converterPreset?.targetFormats,
+        ).length > 0
+      );
     }
     return true;
   });
 
   const allPdfs = files.length > 1 && files.every(isPdfFile);
 
-  return matched.sort((a, b) => {
-    if (allPdfs) {
-      if (a.slug === 'pdf-merge') return -1;
-      if (b.slug === 'pdf-merge') return 1;
-    }
-    const aCatchAll = a.accept.mimeTypes.includes('*/*');
-    const bCatchAll = b.accept.mimeTypes.includes('*/*');
-    if (aCatchAll !== bCatchAll) return aCatchAll ? 1 : -1;
-    return 0;
-  });
+  const rank = (tool: ToolDef): number => {
+    if (allPdfs && tool.slug === 'pdf-merge') return 0;
+    if (tool.accept.mimeTypes.includes('*/*')) return 3;
+    if (tool.slug === 'file-converter') return 2;
+    return 1;
+  };
+
+  return matched.sort((a, b) => rank(a) - rank(b));
 }

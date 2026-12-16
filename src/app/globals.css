@@ -8,6 +8,10 @@
   --nb-accent: #FF5500;
   --nb-invert-bg: #000000;
   --nb-invert-ink: #FFFFFF;
+  --nb-scrollbar-thumb: rgba(0, 0, 0, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(0, 0, 0, 0.52);
+  --nb-scroll-fade: rgba(0, 0, 0, 0.14);
+  --nb-scroll-shadow: rgba(0, 0, 0, 0.22);
 }
 
 html.dark {
@@ -18,6 +22,10 @@ html.dark {
   --nb-accent: #FF5500;
   --nb-invert-bg: #FFF8E7;
   --nb-invert-ink: #111111;
+  --nb-scrollbar-thumb: rgba(255, 248, 231, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(255, 248, 231, 0.52);
+  --nb-scroll-fade: rgba(0, 0, 0, 0.55);
+  --nb-scroll-shadow: rgba(0, 0, 0, 0.65);
 }
 
 @theme inline {
@@ -168,6 +176,213 @@ body {
     background-color: var(--nb-invert-bg);
     color: var(--nb-invert-ink);
     box-shadow: 4px 4px 0 0 var(--nb-accent);
+  }
+
+  /* Utilities menu / sidebar: fixed svh viewport height, only the utilities list scrolls */
+  .utilities-menu {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    width: 100%;
+    height: 85vh;
+    max-height: 85vh;
+    background-color: var(--nb-surface);
+    border-top: 3px solid var(--nb-ink);
+    box-shadow: 0 -4px 0 0 var(--nb-ink);
+  }
+
+  /* Use @supports so Tailwind v4 / Lightning CSS preserves both the vh fallback and svh override */
+  @supports (height: 100svh) {
+    .utilities-menu {
+      height: 85svh;
+      max-height: 85svh;
+    }
+  }
+
+  @media (min-width: 640px) {
+    .utilities-menu {
+      max-width: 24rem;
+      height: 100vh;
+      max-height: 100vh;
+      border-top: 0;
+      border-left: 3px solid var(--nb-ink);
+      box-shadow: -4px 0 0 0 var(--nb-ink);
+    }
+
+    @supports (height: 100svh) {
+      .utilities-menu {
+        height: 100svh;
+        max-height: 100svh;
+      }
+    }
+  }
+
+  .utilities-menu-chrome {
+    flex: 0 0 auto;
+  }
+
+  .utilities-menu-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Option A (default, pinned at bottom): fixed flex block below the scrolling list */
+  .utilities-whats-new {
+    flex: 0 0 auto;
+    background-color: var(--nb-bg);
+    border-top: 3px solid var(--nb-ink);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+
+  .utilities-whats-new-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    pointer-events: none;
+    transition: grid-template-rows 180ms ease, opacity 160ms ease;
+  }
+
+  .utilities-whats-new[data-open='true'] .utilities-whats-new-collapse {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .utilities-whats-new-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  .utilities-whats-new-scroll {
+    max-height: 35vh;
+    overflow-y: auto;
+  }
+
+  @supports (height: 100svh) {
+    .utilities-whats-new-scroll {
+      max-height: 35svh;
+    }
+  }
+
+  /* Option B (overlay): floating panel layered over the bottom of the scrolling list */
+  .utilities-menu[data-whats-new-layout='overlay'] .utilities-whats-new {
+    position: absolute;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    left: 0.75rem;
+    right: 0.75rem;
+    z-index: 20;
+    border: 3px solid var(--nb-ink);
+    padding-bottom: 0;
+    background-color: var(--nb-surface);
+    box-shadow:
+      4px 4px 0 0 var(--nb-ink),
+      0 -8px 20px -6px var(--nb-scroll-shadow);
+  }
+
+  .utilities-list-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-top: 3.25rem;
+    scroll-padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .utilities-list-scroll:focus-visible {
+    outline: 3px solid var(--nb-accent);
+    outline-offset: -3px;
+  }
+
+  .utilities-menu[data-whats-new-layout='overlay'] .utilities-list-scroll {
+    padding-bottom: calc(var(--whats-new-overlay-offset, 4.5rem) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .utilities-list-heading {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    background-color: var(--nb-surface);
+    padding: 0.75rem 1rem 0.625rem;
+    border-bottom: 2px solid transparent;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .utilities-list-heading::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 14px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--nb-scroll-fade), transparent);
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+
+  .utilities-list-heading[data-scrolled='true'] {
+    border-bottom-color: var(--nb-ink);
+    box-shadow: 0 4px 10px -4px var(--nb-scroll-shadow);
+  }
+
+  .utilities-list-heading[data-scrolled='true']::after {
+    opacity: 1;
+  }
+
+  .utilities-scroll-area {
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .utilities-scroll-area:hover,
+  .utilities-scroll-area:focus-within,
+  .utilities-scroll-area[data-scrolling='true'] {
+    scrollbar-color: var(--nb-scrollbar-thumb) transparent;
+  }
+
+  .utilities-scroll-area::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .utilities-scroll-area::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .utilities-scroll-area::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 9999px;
+  }
+
+  .utilities-scroll-area:hover::-webkit-scrollbar-thumb,
+  .utilities-scroll-area:focus-within::-webkit-scrollbar-thumb,
+  .utilities-scroll-area[data-scrolling='true']::-webkit-scrollbar-thumb {
+    background-color: var(--nb-scrollbar-thumb);
+  }
+
+  .utilities-scroll-area::-webkit-scrollbar-thumb:hover {
+    background-color: var(--nb-scrollbar-thumb-hover);
+  }
+
+  @media (hover: none) {
+    .utilities-scroll-area {
+      scrollbar-color: var(--nb-scrollbar-thumb) transparent;
+    }
+
+    .utilities-scroll-area::-webkit-scrollbar-thumb {
+      background-color: var(--nb-scrollbar-thumb);
+    }
   }
 }
 
@@ -396,6 +611,13 @@ body {
   .nb-splash-title,
   .nb-splash-exit {
     animation: none;
+  }
+
+  .utilities-whats-new,
+  .utilities-whats-new-collapse,
+  .utilities-list-heading,
+  .utilities-list-heading::after {
+    transition: none;
   }
 }
 

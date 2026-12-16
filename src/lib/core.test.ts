@@ -2,15 +2,20 @@ import { describe, expect, it } from 'vitest';
 import pkg from '../../package.json';
 import { APP_VERSION, RELEASE_NOTES } from '@/lib/release';
 import { tools, getTool } from '@/tools/registry';
+import {
+  acceptForFormats,
+  filterTargetsForPreset,
+  getCommonTargetFormats,
+} from '@/lib/engines/convert/formats';
 import { matchTools } from '@/lib/match-tools';
 import { setHandoff, consumeHandoff } from '@/lib/handoff-store';
 import { dedupeName, formatBytes, replaceExt, checkSize } from '@/lib/file-utils';
 
 describe('toolRegistry', () => {
-  it('contains 8 unique tools with complete SEO metadata and FAQs', () => {
-    expect(tools).toHaveLength(8);
+  it('contains 21 unique tools with complete SEO metadata and FAQs', () => {
+    expect(tools).toHaveLength(21);
     const slugs = new Set(tools.map((t) => t.slug));
-    expect(slugs.size).toBe(8);
+    expect(slugs.size).toBe(21);
 
     for (const tool of tools) {
       expect(tool.seo.title.length).toBeGreaterThan(5);
@@ -18,6 +23,19 @@ describe('toolRegistry', () => {
       expect(tool.seo.faqs.length).toBeGreaterThanOrEqual(2);
       expect(getTool(tool.slug)).toEqual(tool);
     }
+  });
+
+  it('derives accurate accept rules and ordered target presets for dedicated converters', () => {
+    const jpgAccept = acceptForFormats(['jpg', 'yaml']);
+    expect(jpgAccept.extensions).toEqual(expect.arrayContaining(['.jpg', '.jpeg', '.yaml', '.yml']));
+    expect(jpgAccept.mimeTypes).toContain('image/jpeg');
+
+    const pdfToJpg = getTool('pdf-to-jpg')!;
+    const targets = filterTargetsForPreset(
+      getCommonTargetFormats([{ name: 'doc.pdf', type: 'application/pdf' }]),
+      pdfToJpg.converterPreset?.targetFormats,
+    );
+    expect(targets.map((t) => t.id)).toEqual(['jpg', 'png', 'webp']);
   });
 });
 
@@ -49,16 +67,19 @@ describe('matchTools', () => {
     expect(slugs).toContain('video-compressor');
   });
 
-  it('matches docx, xlsx, csv, md, and json to file-converter first and zip-compressor last', () => {
-    for (const sample of [
-      { name: 'report.docx', type: '' },
-      { name: 'budget.xlsx', type: '' },
-      { name: 'table.csv', type: 'text/csv' },
-      { name: 'notes.md', type: 'text/markdown' },
-      { name: 'config.json', type: 'application/json' },
-    ]) {
+  it('matches docx, xlsx, csv, md, and json to dedicated converters before file-converter and zip-compressor last', () => {
+    const cases: Array<{ sample: { name: string; type: string }; expected: string }> = [
+      { sample: { name: 'report.docx', type: '' }, expected: 'word-to-pdf' },
+      { sample: { name: 'budget.xlsx', type: '' }, expected: 'excel-to-pdf' },
+      { sample: { name: 'table.csv', type: 'text/csv' }, expected: 'data-converter' },
+      { sample: { name: 'notes.md', type: 'text/markdown' }, expected: 'markdown-converter' },
+      { sample: { name: 'config.json', type: 'application/json' }, expected: 'data-converter' },
+    ];
+    for (const { sample, expected } of cases) {
       const slugs = matchTools([sample]).map((t) => t.slug);
-      expect(slugs[0]).toBe('file-converter');
+      expect(slugs).toContain(expected);
+      expect(slugs).toContain('file-converter');
+      expect(slugs.indexOf(expected)).toBeLessThan(slugs.indexOf('file-converter'));
       expect(slugs[slugs.length - 1]).toBe('zip-compressor');
     }
   });

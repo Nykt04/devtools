@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowDown,
   ArrowRight,
@@ -21,6 +22,7 @@ import { clearHandoff, peekHandoff } from '@/lib/handoff-store';
 import type { ConversionFidelity } from '@/lib/engines/convert';
 import {
   detectFormat,
+  filterTargetsForPreset,
   getCommonTargetFormats,
   getFormatInfo,
   isImageFormat,
@@ -49,9 +51,9 @@ import {
   type ScanFilterMode,
 } from '@/lib/engines/convert/options';
 import type { EngineResult, ProcessPhase } from '@/lib/engines/types';
-import { getTool } from '@/tools/registry';
+import { getTool, type ConverterPreset } from '@/tools/registry';
 
-const SLUG = 'file-converter';
+const DEFAULT_SLUG = 'file-converter';
 
 const SUPPORTED_GROUPS = [
   {
@@ -104,11 +106,25 @@ function getLegacyOfficeMessage(filename: string): string | null {
   return null;
 }
 
-function getUnsupportedFormatMessage(file: File): string {
-  return (
-    getLegacyOfficeMessage(file.name) ??
-    `Unsupported format for "${file.name}". Try PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx/.xls), CSV, TSV, JSON, YAML, Markdown, HTML, TXT, image, audio, or video.`
-  );
+function getUnsupportedFormatMessage(
+  file: File,
+  toolName: string,
+  preset?: ConverterPreset,
+): string {
+  const legacy = getLegacyOfficeMessage(file.name);
+  if (legacy) return legacy;
+  if (preset) {
+    const expected = preset.sourceFormats.map((f) => getFormatInfo(f).label).join(', ');
+    return `"${file.name}" is not supported by ${toolName}. Expected: ${expected}. Use Universal File Converter for other file types.`;
+  }
+  return `Unsupported format for "${file.name}". Try PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx/.xls), CSV, TSV, JSON, YAML, Markdown, HTML, TXT, image, audio, or video.`;
+}
+
+function isFileAllowedByPreset(file: File, preset?: ConverterPreset): boolean {
+  const fmt = detectFormat(file);
+  if (!fmt) return false;
+  if (!preset) return true;
+  return preset.sourceFormats.includes(fmt);
 }
 
 function getContextualNotice(
@@ -167,8 +183,10 @@ function getContextualNotice(
   return null;
 }
 
-export default function FileConverterTool() {
-  const tool = getTool(SLUG)!;
+export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: string }) {
+  const tool = getTool(slug)!;
+  const preset = tool.converterPreset;
+  const allowHtmlPaste = !preset || Boolean(preset.allowHtmlPaste);
   const addInputRef = useRef<HTMLInputElement>(null);
 
   const [initialState] = useState<{
@@ -176,19 +194,22 @@ export default function FileConverterTool() {
     target: FileFormat | null;
     error: string | null;
   }>(() => {
-    const handed = peekHandoff(SLUG);
+    const handed = peekHandoff(slug);
     if (handed.length === 0) {
       return { files: [], target: null, error: null };
     }
-    const invalid = handed.find((f) => detectFormat(f) === null);
+    const invalid = handed.find((f) => !isFileAllowedByPreset(f, preset));
     if (invalid) {
       return {
         files: handed.length === 1 ? handed : [],
         target: null,
-        error: getUnsupportedFormatMessage(invalid),
+        error: getUnsupportedFormatMessage(invalid, tool.name, preset),
       };
     }
-    const common = getCommonTargetFormats(handed);
+    const common = filterTargetsForPreset(
+      getCommonTargetFormats(handed),
+      preset?.targetFormats,
+    );
     if (common.length === 0) {
       return {
         files: [],
@@ -290,7 +311,10 @@ export default function FileConverterTool() {
   );
   const singleSourceFormat = files.length === 1 ? detectedFormats[0] : null;
 
-  const targetOptions = useMemo(() => getCommonTargetFormats(files), [files]);
+  const targetOptions = useMemo(
+    () => filterTargetsForPreset(getCommonTargetFormats(files), preset?.targetFormats),
+    [files, preset?.targetFormats],
+  );
 
   const activeTarget = useMemo(() => {
     if (targetOptions.length === 0) return null;
@@ -299,9 +323,9 @@ export default function FileConverterTool() {
   }, [target, targetOptions]);
 
   useEffect(() => {
-    clearHandoff(SLUG);
+    clearHandoff(slug);
     return () => abortRef.current?.abort();
-  }, []);
+  }, [slug]);
 
   useEffect(() => {
     if (
@@ -356,7 +380,7 @@ export default function FileConverterTool() {
     setResult(null);
     setQueueError(null);
 
-    const invalid = incoming.find((f) => detectFormat(f) === null);
+    const invalid = incoming.find((f) => !isFileAllowedByPreset(f, preset));
     if (invalid) {
       if (incoming.length === 1) {
         setFiles([invalid]);
@@ -364,11 +388,14 @@ export default function FileConverterTool() {
         setFiles([]);
       }
       setTarget(null);
-      setError(getUnsupportedFormatMessage(invalid));
+      setError(getUnsupportedFormatMessage(invalid, tool.name, preset));
       return;
     }
 
-    const common = getCommonTargetFormats(incoming);
+    const common = filterTargetsForPreset(
+      getCommonTargetFormats(incoming),
+      preset?.targetFormats,
+    );
     if (common.length === 0) {
       setFiles([]);
       setTarget(null);
@@ -395,14 +422,17 @@ export default function FileConverterTool() {
       return;
     }
 
-    const invalid = more.find((f) => detectFormat(f) === null);
+    const invalid = more.find((f) => !isFileAllowedByPreset(f, preset));
     if (invalid) {
-      setQueueError(getUnsupportedFormatMessage(invalid));
+      setQueueError(getUnsupportedFormatMessage(invalid, tool.name, preset));
       return;
     }
 
     const nextFiles = [...files, ...more];
-    const common = getCommonTargetFormats(nextFiles);
+    const common = filterTargetsForPreset(
+      getCommonTargetFormats(nextFiles),
+      preset?.targetFormats,
+    );
     if (common.length === 0) {
       const names = more.map((f) => f.name).join(', ');
       setQueueError(
@@ -634,38 +664,40 @@ export default function FileConverterTool() {
     <div className="space-y-5">
       {files.length === 0 ? (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-pressed={emptyMode === 'files'}
-              onClick={() => {
-                setEmptyMode('files');
-                setHtmlError(null);
-              }}
-              className={`nb-btn text-xs ${
-                emptyMode === 'files' ? 'nb-btn-primary' : 'nb-btn-secondary'
-              }`}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Upload Files
-            </button>
-            <button
-              type="button"
-              aria-pressed={emptyMode === 'html'}
-              onClick={() => {
-                setEmptyMode('html');
-                setError(null);
-              }}
-              className={`nb-btn text-xs ${
-                emptyMode === 'html' ? 'nb-btn-primary' : 'nb-btn-secondary'
-              }`}
-            >
-              <Code2 className="h-3.5 w-3.5" />
-              Paste HTML / URL
-            </button>
-          </div>
+          {allowHtmlPaste && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-pressed={emptyMode === 'files'}
+                onClick={() => {
+                  setEmptyMode('files');
+                  setHtmlError(null);
+                }}
+                className={`nb-btn text-xs ${
+                  emptyMode === 'files' ? 'nb-btn-primary' : 'nb-btn-secondary'
+                }`}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload Files
+              </button>
+              <button
+                type="button"
+                aria-pressed={emptyMode === 'html'}
+                onClick={() => {
+                  setEmptyMode('html');
+                  setError(null);
+                }}
+                className={`nb-btn text-xs ${
+                  emptyMode === 'html' ? 'nb-btn-primary' : 'nb-btn-secondary'
+                }`}
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                Paste HTML / URL
+              </button>
+            </div>
+          )}
 
-          {emptyMode === 'files' ? (
+          {!allowHtmlPaste || emptyMode === 'files' ? (
             <FileDrop
               tool={tool}
               multipleOverride
@@ -715,19 +747,31 @@ export default function FileConverterTool() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {SUPPORTED_GROUPS.map((group) => (
-              <div
-                key={group.title}
-                className="border-[3px] border-nb-ink bg-nb-bg px-4 py-3 text-xs"
-              >
-                <div className="font-extrabold uppercase tracking-wide text-nb-ink">
-                  {group.title}
+          {!preset ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {SUPPORTED_GROUPS.map((group) => (
+                <div
+                  key={group.title}
+                  className="border-[3px] border-nb-ink bg-nb-bg px-4 py-3 text-xs"
+                >
+                  <div className="font-extrabold uppercase tracking-wide text-nb-ink">
+                    {group.title}
+                  </div>
+                  <p className="mt-1 font-medium text-nb-muted">{group.summary}</p>
                 </div>
-                <p className="mt-1 font-medium text-nb-muted">{group.summary}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs font-semibold text-nb-muted">
+              Need a different format pair?{' '}
+              <Link
+                href="/tools/file-converter"
+                className="font-extrabold text-nb-ink underline decoration-2 underline-offset-2 hover:text-nb-accent"
+              >
+                Open Universal File Converter →
+              </Link>
+            </p>
+          )}
         </div>
       ) : (
         <div className="space-y-5">
@@ -883,44 +927,60 @@ export default function FileConverterTool() {
                   </label>
                 )}
 
-              <div className="space-y-2.5">
-                <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
-                  Convert to
-                </span>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {targetOptions.map((opt) => {
-                    const selected = opt.id === activeTarget;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        aria-pressed={selected}
-                        disabled={running}
-                        onClick={() => {
-                          setTarget(opt.id);
-                          setFidelityOverride(null);
-                        }}
-                        className={`flex min-w-0 flex-col items-start border-[3px] border-nb-ink px-3.5 py-2.5 text-left transition-colors disabled:opacity-50 ${
-                          selected
-                            ? 'bg-nb-accent text-black shadow-[3px_3px_0_0_var(--nb-ink)]'
-                            : 'bg-nb-surface text-nb-ink hover:bg-nb-bg'
-                        }`}
-                      >
-                        <span className="font-mono text-sm font-black uppercase">
-                          {opt.label}
-                        </span>
-                        <span
-                          className={`mt-0.5 w-full truncate text-xs font-medium ${
-                            selected ? 'text-black/80' : 'text-nb-muted'
+              {targetOptions.length > 1 ? (
+                <div className="space-y-2.5">
+                  <span className="block text-xs font-extrabold uppercase tracking-wide text-nb-ink">
+                    Convert to
+                  </span>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {targetOptions.map((opt) => {
+                      const selected = opt.id === activeTarget;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={selected}
+                          disabled={running}
+                          onClick={() => {
+                            setTarget(opt.id);
+                            setFidelityOverride(null);
+                          }}
+                          className={`flex min-w-0 flex-col items-start border-[3px] border-nb-ink px-3.5 py-2.5 text-left transition-colors disabled:opacity-50 ${
+                            selected
+                              ? 'bg-nb-accent text-black shadow-[3px_3px_0_0_var(--nb-ink)]'
+                              : 'bg-nb-surface text-nb-ink hover:bg-nb-bg'
                           }`}
                         >
-                          {opt.shortDesc}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span className="font-mono text-sm font-black uppercase">
+                            {opt.label}
+                          </span>
+                          <span
+                            className={`mt-0.5 w-full truncate text-xs font-medium ${
+                              selected ? 'text-black/80' : 'text-nb-muted'
+                            }`}
+                          >
+                            {opt.shortDesc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                activeTargetInfo && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-[3px] border-nb-ink bg-nb-bg px-3.5 py-2.5 text-xs">
+                    <span className="font-extrabold uppercase tracking-wide text-nb-ink">
+                      Output format:{' '}
+                      <span className="nb-tag ml-1 !bg-nb-accent font-mono !text-black">
+                        {activeTargetInfo.label}
+                      </span>
+                    </span>
+                    <span className="font-semibold text-nb-muted">
+                      {activeTargetInfo.shortDesc}
+                    </span>
+                  </div>
+                )
+              )}
 
               {showFidelityToggle && fidelitySource && (
                 <div className="space-y-2">
