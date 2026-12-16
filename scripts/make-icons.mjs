@@ -15,4 +15,19 @@ for (const size of [192, 512]) {
     .toFile(path.join(outDir, `icon-${size}.png`));
 }
 
-console.log('Generated public/icons/icon-192.png and public/icons/icon-512.png');
+// Maskable icon places the artwork inside the 80% safe zone on a full-bleed background
+await sharp(svgBuffer)
+  .resize(384, 384)
+  .extend({
+    top: 64,
+    bottom: 64,
+    left: 64,
+    right: 64,
+    background: { r: 0, g: 0, b: 0, alpha: 1 },
+  })
+  .png()
+  .toFile(path.join(outDir, 'icon-maskable-512.png'));
+
+console.log(
+  'Generated public/icons/icon-192.png, icon-512.png, and icon-maskable-512.png',
+);

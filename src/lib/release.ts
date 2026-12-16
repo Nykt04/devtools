@@ -1,11 +1,10 @@
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 export const RELEASE_DATE = '2026-12-16';
-export const RELEASE_TITLE = 'Dedicated File Converters & Pinned Sidebar Menu';
+export const RELEASE_TITLE = 'Reliable Offline PWA & Self-Hosted PDF Engine';
 export const RELEASE_STORAGE_KEY = 'devtools:seen-version';
 
 export const RELEASE_NOTES: string[] = [
-  '13 dedicated file converter tools alongside the Universal File Converter (21 utilities total): PDF to Word, Excel, PowerPoint, JPG, and PDF/A; Word, Excel, PowerPoint, JPG, and HTML to PDF; plus Data, Markdown, and Media converters',
-  'Tailored per-tool dropzones, pre-selected output targets, 6 homepage categories, and dedicated-first tool matching when dropping files on the home page',
-  'Fixed-height utilities sidebar and mobile bottom sheet sized with pure CSS svh units and safe-area padding so only the All Utilities list scrolls without mobile toolbar jumps',
-  'Sticky All Utilities header with item count and scroll shadow, keyboard arrow navigation, and a pinned bottom What\'s New bar that opens on click while preserving scroll position',
+  'Rebuilt the production Serwist service worker with versioned caches, automatic old-cache cleanup, stale-while-revalidate static caching, and a never-fail navigation fallback chain (cached page → cached app shell → /offline)',
+  'Self-hosted all PDF.js standard fonts, cMaps, WASM decoders, and ICC profiles under /pdfjs/ and precached /, /tools/pdf-compressor, /offline, and the PDF worker so PDF compression runs with zero network calls offline',
+  'Added Vercel and Next.js no-cache + Service-Worker-Allowed headers for /sw.js, updated manifest.webmanifest with scope "/" and a 512×512 maskable icon, and added offline Playwright E2E coverage',
 ];

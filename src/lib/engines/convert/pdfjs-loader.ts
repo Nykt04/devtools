@@ -21,24 +21,36 @@ export function classifyPdfError(err: unknown): Error {
   return new Error('This PDF appears corrupted or is not a valid PDF document.');
 }
 
-async function resolvePdfAssetDirs(): Promise<{ standardFontDataUrl: string; cMapUrl: string }> {
+interface PdfAssetDirs {
+  standardFontDataUrl: string;
+  cMapUrl: string;
+  wasmUrl: string;
+  iccUrl: string;
+}
+
+async function resolvePdfAssetDirs(): Promise<PdfAssetDirs> {
   if (typeof window !== 'undefined') {
     return {
       standardFontDataUrl: '/pdfjs/standard_fonts/',
-      cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/cmaps/',
+      cMapUrl: '/pdfjs/cmaps/',
+      wasmUrl: '/pdfjs/wasm/',
+      iccUrl: '/pdfjs/iccs/',
     };
   }
   const path = await import(/* webpackIgnore: true */ 'node:path');
   const base = process.cwd();
+  const toDirUrl = (rel: string) => `${path.resolve(base, rel).replace(/\\/g, '/')}/`;
   return {
-    standardFontDataUrl: `${path.resolve(base, 'node_modules/pdfjs-dist/standard_fonts').replace(/\\/g, '/')}/`,
-    cMapUrl: `${path.resolve(base, 'node_modules/pdfjs-dist/cmaps').replace(/\\/g, '/')}/`,
+    standardFontDataUrl: toDirUrl('node_modules/pdfjs-dist/standard_fonts'),
+    cMapUrl: toDirUrl('node_modules/pdfjs-dist/cmaps'),
+    wasmUrl: toDirUrl('node_modules/pdfjs-dist/wasm'),
+    iccUrl: toDirUrl('node_modules/pdfjs-dist/iccs'),
   };
 }
 
 export async function openPdfDocument(data: ArrayBuffer | Uint8Array) {
   const pdfjs = await loadPdfJs();
-  const { standardFontDataUrl, cMapUrl } = await resolvePdfAssetDirs();
+  const { standardFontDataUrl, cMapUrl, wasmUrl, iccUrl } = await resolvePdfAssetDirs();
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
 
   try {
@@ -47,6 +59,8 @@ export async function openPdfDocument(data: ArrayBuffer | Uint8Array) {
       standardFontDataUrl,
       cMapUrl,
       cMapPacked: true,
+      wasmUrl,
+      iccUrl,
     }).promise;
     return { pdfjs, doc };
   } catch (err) {
