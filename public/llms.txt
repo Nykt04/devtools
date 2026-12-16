@@ -15,3 +15,9 @@
 - [PDF Merge](/tools/pdf-merge): Combine and reorder multiple PDF documents losslessly in browser memory.
 - [Unlock PDF](/tools/unlock-pdf): Remove password protection and restrictions from authorized PDF files via HTTPS with immediate in-memory cleanup and batch ZIP downloads.
 - [ZIP & File Compressor](/tools/zip-compressor): Create or extract ZIP archives offline in your browser.
+- [Design Toolkit](/design): 100% client-side UI design tools with Favorites, Recent history, and instant previews.
+- [Color Tools](/design/color-tools): Convert colors live between HEX, RGB, HSL, and OKLCH with lightness ramps and CSS token export.
+- [Palette Generator](/design/palette-generator): Generate complementary, analogous, triadic, and monochromatic palettes from any base color with CSS variable export.
+- [Contrast Checker](/design/contrast-checker): Check WCAG AA/AAA color contrast, randomize matching HSL harmony palettes, and auto-fix failing foreground contrast 100% locally in your browser.
+- [Color Blindness Simulator](/design/color-blindness-simulator): Simulate protanopia, deuteranopia, tritanopia, and achromatopsia on palettes or uploaded images locally via canvas color matrices.
+- [Color Extractor](/design/color-extractor): Extract dominant colors from uploaded images locally using median-cut quantization on canvas.

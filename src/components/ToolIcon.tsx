@@ -2,11 +2,17 @@
 
 import {
   ArrowLeftRight,
+  Contrast,
   Eraser,
+  Eye,
   FileArchive,
   FileDown,
   Files,
+  Image as ImageIcon,
   ImageDown,
+  Palette,
+  Pipette,
+  SwatchBook,
   Unlock,
   Video,
   Wrench,
@@ -35,6 +41,18 @@ export function ToolIcon({ name, className = 'w-5 h-5' }: ToolIconProps) {
       return <Unlock className={className} />;
     case 'FileArchive':
       return <FileArchive className={className} />;
+    case 'Contrast':
+      return <Contrast className={className} />;
+    case 'Palette':
+      return <Palette className={className} />;
+    case 'Pipette':
+      return <Pipette className={className} />;
+    case 'SwatchBook':
+      return <SwatchBook className={className} />;
+    case 'Eye':
+      return <Eye className={className} />;
+    case 'Image':
+      return <ImageIcon className={className} />;
     default:
       return <Wrench className={className} />;
   }

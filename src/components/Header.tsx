@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Home, Menu, Search, Upload, Wrench, X } from 'lucide-react';
+import { Home, Menu, Palette, Search, Upload, Wrench, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { InstallPwaButton } from '@/components/InstallPwaButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -47,6 +47,13 @@ export function Header() {
           </Link>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <Link
+              href="/design"
+              className="nb-btn nb-btn-secondary !px-2.5 !py-1.5 text-sm sm:!px-3"
+            >
+              <Palette className="h-4 w-4 text-nb-ink" />
+              <span className="hidden md:inline">Design</span>
+            </Link>
             <ThemeToggle />
             <InstallPwaButton />
             <button
@@ -108,7 +115,7 @@ export function Header() {
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Link
                 href="/"
                 onClick={() => setMenuOpen(false)}
@@ -116,6 +123,14 @@ export function Header() {
               >
                 <Home className="h-3.5 w-3.5" />
                 Home
+              </Link>
+              <Link
+                href="/design"
+                onClick={() => setMenuOpen(false)}
+                className="nb-btn nb-btn-secondary !px-2 !py-2 text-xs"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                Design
               </Link>
               <Link
                 href="/#dropzone"

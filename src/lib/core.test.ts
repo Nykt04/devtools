@@ -27,6 +27,7 @@ describe('matchTools', () => {
     const slugs = matches.map((t) => t.slug);
     expect(slugs).toContain('image-compressor');
     expect(slugs).toContain('background-remover');
+    expect(slugs).not.toContain('contrast-checker');
     expect(slugs[slugs.length - 1]).toBe('zip-compressor');
   });
 

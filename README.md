@@ -11,6 +11,7 @@ A privacy-first, 100% browser-local file and media utility hub built with Next.j
 - **PDF Merge** (`pdf-merge`) — Lossless multi-PDF reordering and merging via `pdf-lib`
 - **Unlock PDF** (`unlock-pdf`) — Authorized PDF password & restriction removal via `POST /api/unlock-pdf` (`@neslinesli93/qpdf-wasm`) with single-file and ZIP downloads
 - **ZIP & File Compressor** (`zip-compressor`) — Fast client-side ZIP creation & extraction via `fflate`
+- **Design Toolkit** (`/design`) — 100% client-side UI design utilities (Phase 1 Color suite: **Color Tools**, **Palette Generator**, **Contrast Checker**, **Color Blindness Simulator**, **Color Extractor**)
 
 ## Scripts
 
@@ -55,6 +56,30 @@ Routes (`/tools/<slug>`), SEO metadata, FAQ JSON-LD, `sitemap.xml`, `Cmd+K` sear
      ```bash
      curl -X POST http://localhost:3000/api/unlock-pdf -F "file=@sample-locked.pdf" -F "password=secret123" --output sample-unlocked.pdf
      ```
+
+## Design Toolkit — Structure, Adding a Tool & Contrast Checker
+
+### Folder Structure
+- `src/design/registry.ts` — Single-file registry (`{ id, name, description, category, icon, component }`) powering `/design`, `/design/[id]`, `CommandPalette`, and `sitemap.xml`.
+- `src/design/tools/` — Lazy-loaded client components (one file per tool: `color-tools.tsx`, `palette-generator.tsx`, `contrast-checker.tsx`, `color-blindness-simulator.tsx`, `color-extractor.tsx`).
+- `src/components/design/` — Shared toolkit UI: `DesignHub.tsx` (search with `Ctrl/Cmd+K`, category chips, Favorites & Recent shelves), `ToolLayout.tsx` (header, favorite button, inputs/preview/output panels, toast notifications), `CssCodeBlock.tsx`, and `DesignToolRenderer.tsx`.
+- `src/lib/design/` — Shared client utilities: `utils.ts` (HEX/RGB/HSL/OKLCH color math re-exports, clipboard, download, debounce), `color-tools.ts` (RGB/HSL/OKLCH parsers, harmony palettes, Machado CVD matrices, median-cut pixel extractor), and `storage.ts` (`localStorage` recent, favorites, and per-tool settings).
+- `src/app/design/` — Routes for `/design` and `/design/[id]`.
+
+### Adding a New Design Tool
+1. Create a default-exported client component at `src/design/tools/<id>.tsx` wrapped in `<ToolLayout>`. Set `acceptsUploads: true` in the registry if the tool accepts file uploads so `ToolLayout` displays `"Runs locally. Your files never leave your device."`.
+2. Add one entry `{ id, name, description, category, icon, component: () => import('./tools/<id>') }` to `designTools` in [`src/design/registry.ts`](./src/design/registry.ts).
+
+The landing grid, search, category filters, Favorites/Recent shelves, `/design/<id>` static route, lazy loading, and `sitemap.xml` pick up the new tool automatically.
+
+### Contrast Checker — WCAG Formula & Random Palette
+- **WCAG Contrast Formula (`src/lib/contrast.ts`):**
+  - Each 8-bit sRGB channel `v` (`0–255`) is normalized (`c = v / 255`) and linearized: `c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4`.
+  - Relative luminance is `L = 0.2126 * R + 0.7152 * G + 0.0722 * B`.
+  - Contrast ratio is `(L_lighter + 0.05) / (L_darker + 0.05)` (from `1 : 1` to `21 : 1`), evaluated against WCAG thresholds: Normal text AA (`≥ 4.5`), Normal text AAA (`≥ 7`), Large text AA (`≥ 3`), Large text AAA (`≥ 4.5`), and UI components/graphics AA (`≥ 3`).
+- **Random Pair & Dynamic Palette Generation:**
+  - Clicking **Random** (or pressing `R`) picks a random base hue (`0–359°`), saturation (`30–90%`), and lightness in HSL, and randomly chooses one of three modes: **light background + dark text**, **dark background + light text**, or a **fully random pair** (which may intentionally fail contrast to test failures and the **Fix it** helper). Locked foreground/background slots are preserved.
+  - From that same random base HSL, `generatePalette` derives 6 live swatches: **Base**, **Complementary** (`+180°`), **Analogous** (`+30°`, `-30°`), **Triadic** (`+120°`), and a low-saturation **Neutral Tint**, each showing live contrast ratios and WCAG badges against both current colors.
 
 ## Licensing Note
 

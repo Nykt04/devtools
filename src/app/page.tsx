@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, Palette } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { ToolIcon } from '@/components/ToolIcon';
 import { UniversalDropzone } from '@/components/UniversalDropzone';
+import { designTools } from '@/design/registry';
 import { BRAND, getSiteUrl } from '@/lib/brand';
 import { APP_VERSION } from '@/lib/release';
 import { tools, type ToolCategory } from '@/tools/registry';
@@ -67,6 +68,10 @@ export default function HomePage() {
           <a href="#tools" className="nb-btn nb-btn-secondary text-sm">
             Browse {tools.length} tools
           </a>
+          <Link href="/design" className="nb-btn nb-btn-secondary text-sm">
+            <Palette className="h-4 w-4" />
+            Design Toolkit
+          </Link>
         </div>
       </section>
 
@@ -119,6 +124,44 @@ export default function HomePage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section aria-label="Design Toolkit" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-nb-ink pb-3">
+          <div className="flex items-center gap-2">
+            <Palette className="h-5 w-5 text-nb-ink" />
+            <h2 className="text-xl font-black text-nb-ink">Design Toolkit</h2>
+          </div>
+          <Link
+            href="/design"
+            className="text-xs font-extrabold uppercase tracking-wide text-nb-ink underline decoration-2 underline-offset-4 hover:text-nb-accent"
+          >
+            Open Design Toolkit →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {designTools.map((tool) => (
+            <Link
+              key={tool.id}
+              href={`/design/${tool.id}`}
+              className="nb-card nb-card-hover group flex min-w-0 flex-col justify-between p-5"
+            >
+              <div>
+                <div className="nb-tile mb-4 h-11 w-11 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-black">
+                  <ToolIcon name={tool.icon} className="h-5 w-5" />
+                </div>
+                <h3 className="text-lg font-extrabold text-nb-ink">{tool.name}</h3>
+                <p className="mt-1.5 text-sm font-medium leading-relaxed text-nb-muted">
+                  {tool.description}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center text-xs font-extrabold uppercase tracking-wide text-nb-ink underline decoration-2 underline-offset-4 group-hover:text-nb-accent">
+                Open tool →
+              </span>
+            </Link>
+          ))}
         </div>
       </section>
     </div>

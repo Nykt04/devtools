@@ -3,8 +3,49 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
+import { designTools } from '@/design/registry';
 import { tools } from '@/tools/registry';
 import { ToolIcon } from '@/components/ToolIcon';
+
+interface PaletteItem {
+  key: string;
+  href: string;
+  name: string;
+  tagline: string;
+  category: string;
+  icon: string;
+  keywords: string[];
+}
+
+const ALL_PALETTE_ITEMS: PaletteItem[] = [
+  ...tools.map((t) => ({
+    key: `tool-${t.slug}`,
+    href: `/tools/${t.slug}`,
+    name: t.name,
+    tagline: t.tagline,
+    category: t.category,
+    icon: t.icon,
+    keywords: t.keywords,
+  })),
+  {
+    key: 'design-hub',
+    href: '/design',
+    name: 'Design Toolkit',
+    tagline: 'Browse all client-side UI design tools, favorites, and recent utilities.',
+    category: 'Design',
+    icon: 'Palette',
+    keywords: ['design', 'toolkit', 'ui', 'css', 'color', 'typography', 'svg'],
+  },
+  ...designTools.map((t) => ({
+    key: `design-${t.id}`,
+    href: `/design/${t.id}`,
+    name: t.name,
+    tagline: t.description,
+    category: `Design • ${t.category}`,
+    icon: t.icon,
+    keywords: t.keywords ?? [],
+  })),
+];
 
 export function CommandPalette() {
   const router = useRouter();
@@ -14,13 +55,13 @@ export function CommandPalette() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return tools;
-    return tools.filter((tool) => {
+    if (!q) return ALL_PALETTE_ITEMS;
+    return ALL_PALETTE_ITEMS.filter((item) => {
       return (
-        tool.name.toLowerCase().includes(q) ||
-        tool.tagline.toLowerCase().includes(q) ||
-        tool.category.toLowerCase().includes(q) ||
-        tool.keywords.some((kw) => kw.toLowerCase().includes(q))
+        item.name.toLowerCase().includes(q) ||
+        item.tagline.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.keywords.some((kw) => kw.toLowerCase().includes(q))
       );
     });
   }, [query]);
@@ -61,9 +102,9 @@ export function CommandPalette() {
     };
   }, []);
 
-  const navigateTo = (slug: string) => {
+  const navigateTo = (href: string) => {
     closePalette();
-    router.push(`/tools/${slug}`);
+    router.push(href);
   };
 
   if (!open) return null;
@@ -86,7 +127,7 @@ export function CommandPalette() {
       setSelectedIndex((prev) => (prev - 1 + filtered.length) % filtered.length);
     } else if (e.key === 'Enter' && safeIndex >= 0) {
       e.preventDefault();
-      navigateTo(filtered[safeIndex].slug);
+      navigateTo(filtered[safeIndex].href);
     }
   };
 
@@ -133,15 +174,15 @@ export function CommandPalette() {
               No tools match &ldquo;{query}&rdquo;.
             </li>
           ) : (
-            filtered.map((tool, index) => {
+            filtered.map((item, index) => {
               const isSelected = index === safeIndex;
               return (
                 <li
-                  key={tool.slug}
+                  key={item.key}
                   role="option"
                   aria-selected={isSelected}
                   onMouseEnter={() => setSelectedIndex(index)}
-                  onClick={() => navigateTo(tool.slug)}
+                  onClick={() => navigateTo(item.href)}
                   className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors ${
                     isSelected
                       ? 'border-2 border-nb-ink bg-nb-accent text-black'
@@ -149,13 +190,13 @@ export function CommandPalette() {
                   }`}
                 >
                   <div className="nb-tile h-9 w-9 shrink-0 bg-nb-surface text-nb-ink">
-                    <ToolIcon name={tool.icon} className="h-4 w-4" />
+                    <ToolIcon name={item.icon} className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-extrabold">{tool.name}</span>
+                      <span className="truncate text-sm font-extrabold">{item.name}</span>
                       <span className="border border-nb-ink bg-nb-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-nb-ink">
-                        {tool.category}
+                        {item.category}
                       </span>
                     </div>
                     <p
@@ -163,7 +204,7 @@ export function CommandPalette() {
                         isSelected ? 'text-black' : 'text-nb-muted'
                       }`}
                     >
-                      {tool.tagline}
+                      {item.tagline}
                     </p>
                   </div>
                 </li>
