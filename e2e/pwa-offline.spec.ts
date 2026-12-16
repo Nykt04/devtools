@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { designTools } from '../src/design/registry';
+import { tools } from '../src/tools/registry';
 
 async function makeSamplePdf(): Promise<Buffer> {
   const doc = await PDFDocument.create();
@@ -73,7 +75,7 @@ test('activates SW, precaches PDF compressor assets, works 100% offline, and nev
       });
     }
     const cacheNames = await caches.keys();
-    const precache = await caches.open('devtools-precache-v2');
+    const precache = await caches.open('devtools-precache-v3');
     const keys = (await precache.keys()).map((req) => new URL(req.url).pathname);
     return {
       scope: new URL(reg.scope).pathname,
@@ -87,16 +89,26 @@ test('activates SW, precaches PDF compressor assets, works 100% offline, and nev
   expect(swInfo.scope).toBe('/');
   expect(swInfo.state).toBe('activated');
   expect(swInfo.controlled).toBe(true);
-  expect(swInfo.cacheNames).toContain('devtools-precache-v2');
+  expect(swInfo.cacheNames).toContain('devtools-precache-v3');
   expect(swInfo.precachePaths).toContain('/');
-  expect(swInfo.precachePaths).toContain('/tools/pdf-compressor');
+  expect(swInfo.precachePaths).toContain('/design');
   expect(swInfo.precachePaths).toContain('/offline');
+  for (const dt of designTools) {
+    expect(swInfo.precachePaths, `Precache missing /design/${dt.id}`).toContain(`/design/${dt.id}`);
+  }
+  for (const t of tools) {
+    expect(swInfo.precachePaths, `Precache missing /tools/${t.slug}`).toContain(`/tools/${t.slug}`);
+  }
   expect(swInfo.precachePaths.some((p) => p.includes('pdf.worker.min'))).toBe(true);
   expect(swInfo.precachePaths).toContain('/pdfjs/wasm/openjpeg.wasm');
   expect(swInfo.precachePaths.some((p) => p.startsWith('/pdfjs/cmaps/'))).toBe(true);
   expect(swInfo.precachePaths.some((p) => p.startsWith('/pdfjs/standard_fonts/'))).toBe(true);
 
-  // 2. Go completely offline (never having visited /tools/pdf-compressor online!)
+  // Scroll home online so Next.js viewport prefetches fire just like on mobile before going offline
+  await page.locator('a[href="/design"]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+
+  // 2. Go completely offline (never having visited /design/* or /tools/* online!)
   await context.setOffline(true);
 
   const externalRequests: string[] = [];
@@ -114,10 +126,71 @@ test('activates SW, precaches PDF compressor assets, works 100% offline, and nev
     }
   });
 
+  // 2b. Tap Design Toolkit from "/" offline — must NOT bounce back to "/" upload dropzone
+  await page.locator('a[href="/design/color-tools"]').first().click();
+  await expect(page).toHaveURL(/\/design\/color-tools$/);
+  await page.waitForLoadState('load');
+  await expect(page.getByRole('heading', { name: 'Color Tools', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Random Color' }).click();
+
+  // Navigate to /design hub offline (plus verify trailing slash normalization) and open every design tool
+  await page.locator('a[href="/design"]').first().click();
+  await expect(page).toHaveURL(/\/design$/);
+  await page.waitForLoadState('load');
+  await expect(page.getByRole('heading', { name: 'Design Toolkit', level: 1 })).toBeVisible();
+
+  await page.goto('/design/', { waitUntil: 'load' });
+  await expect(page.getByRole('heading', { name: 'Design Toolkit', level: 1 })).toBeVisible();
+
+  for (const dt of designTools) {
+    await page.goto('/design', { waitUntil: 'load' });
+    await page.locator(`a[href="/design/${dt.id}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`/design/${dt.id}(\\?|$)`));
+    await page.waitForLoadState('load');
+    await expect(page.getByRole('heading', { name: dt.name, level: 1 })).toBeVisible();
+  }
+
+  // Exercise canvas-based Design Tools offline (Color Extractor & Color Blindness Simulator)
+  await page.getByRole('button', { name: 'Try Sample Image' }).first().click();
+  await expect(page.getByText('sample-sunset-poster.png')).toBeVisible();
+
+  await page.goto('/design/color-blindness-simulator', { waitUntil: 'load' });
+  await page.getByRole('button', { name: 'Image Mode' }).click();
+  await page.getByRole('button', { name: 'Try Sample Image' }).first().click();
+  await expect(page.getByText('Loaded: sample-chart.png')).toBeVisible();
+
+  // Exercise non-PDF utilities offline (ZIP creation + CSV -> JSON data conversion)
+  await page.goto('/tools/zip-compressor', { waitUntil: 'load' });
+  await expect(page.getByRole('heading', { name: 'ZIP & File Compressor', level: 1 })).toBeVisible();
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'hello.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('offline zip payload'),
+  });
+  await page.getByRole('button', { name: 'Create ZIP', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.goto('/tools/data-converter', { waitUntil: 'load' });
+  await expect(
+    page.getByRole('heading', { name: 'Spreadsheet & Data Converter', level: 1 }),
+  ).toBeVisible();
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'sample.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,score\nAda,100\n'),
+  });
+  await page.getByRole('button', { name: /Convert/i }).click();
+  await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+
   // 3. Direct offline navigation + hard reload on /tools/pdf-compressor
-  await page.goto('/tools/pdf-compressor', { waitUntil: 'domcontentloaded' });
+  await page.goto('/tools/pdf-compressor', { waitUntil: 'load' });
   await expect(page.getByRole('heading', { name: 'PDF Compressor' })).toBeVisible();
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('input[type="file"]').first()).toBeAttached();
+  await page.reload({ waitUntil: 'load' });
   await expect(page.getByRole('heading', { name: 'PDF Compressor' })).toBeVisible();
 
   // 4. Run Balanced (PDF.js worker + canvas) and Lossless presets completely offline
@@ -167,7 +240,7 @@ test('activates SW, precaches PDF compressor assets, works 100% offline, and nev
 
   // Remove cached "/" shell to verify final fallback to /offline
   await page.evaluate(async () => {
-    for (const name of ['devtools-precache-v2', 'devtools-pages-v2']) {
+    for (const name of ['devtools-precache-v3', 'devtools-pages-v3']) {
       const cache = await caches.open(name);
       for (const req of await cache.keys()) {
         if (new URL(req.url).pathname === '/') {

@@ -11,6 +11,16 @@ interface PrecacheEntry {
 
 const isProd = process.env.NODE_ENV === 'production';
 
+function readRegistryRoutes(relPath: string, key: 'slug' | 'id', prefix: string): string[] {
+  const src = fs.readFileSync(path.resolve(relPath), 'utf8');
+  const re = new RegExp(`^\\s+${key}:\\s*['"]([a-z0-9-]+)['"]`, 'gm');
+  const routes = Array.from(new Set(Array.from(src.matchAll(re), (m) => `${prefix}/${m[1]}`)));
+  if (routes.length === 0) {
+    throw new Error(`Failed to extract ${key} routes from ${relPath}`);
+  }
+  return routes;
+}
+
 function collectPrecacheEntries(): PrecacheEntry[] {
   const entries: PrecacheEntry[] = [];
   const publicDir = path.resolve('public');
@@ -50,7 +60,17 @@ function collectPrecacheEntries(): PrecacheEntry[] {
       .digest('hex')
       .slice(0, 16);
 
-  for (const route of ['/', '/tools/pdf-compressor', '/offline', '/manifest.webmanifest', '/icon.svg']) {
+  const appRoutes = [
+    '/',
+    '/design',
+    ...readRegistryRoutes('src/design/registry.ts', 'id', '/design'),
+    ...readRegistryRoutes('src/tools/registry.ts', 'slug', '/tools'),
+    '/offline',
+    '/manifest.webmanifest',
+    '/icon.svg',
+  ];
+
+  for (const route of appRoutes) {
     entries.push({ url: route, revision: routeRevision });
   }
 

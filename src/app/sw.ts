@@ -33,7 +33,7 @@ declare const self: WorkerGlobalScope & {
   };
 };
 
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const CACHE_NAMES = {
   precache: `devtools-precache-${CACHE_VERSION}`,
   pages: `devtools-pages-${CACHE_VERSION}`,
@@ -96,6 +96,8 @@ const staticAssetsRule = {
 const engineAssetsRule = {
   matcher: ({ url }: { url: URL }) =>
     url.hostname === 'cdn.jsdelivr.net' ||
+    url.hostname === 'staticimgly.com' ||
+    url.hostname.endsWith('.staticimgly.com') ||
     url.hostname.endsWith('img.ly') ||
     url.hostname === 'tessdata.projectnaptha.com',
   handler: new CacheFirst({
@@ -135,6 +137,10 @@ async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Re
   }
 }
 
+function normalizePathname(pathname: string): string {
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+}
+
 async function matchPrecachedPage(pathname: string): Promise<Response | undefined> {
   const cacheKey = serwist.getPrecacheKeyForUrl(pathname);
   if (!cacheKey) return undefined;
@@ -143,22 +149,24 @@ async function matchPrecachedPage(pathname: string): Promise<Response | undefine
 }
 
 async function matchCachedPage(pathname: string): Promise<Response | undefined> {
+  const normalized = normalizePathname(pathname);
   // Prefer active precache so precached shells stay aligned with active build chunks
-  const precached = await matchPrecachedPage(pathname);
+  const precached = await matchPrecachedPage(normalized);
   if (precached) return precached;
 
   const pagesCache = await caches.open(CACHE_NAMES.pages);
-  return pagesCache.match(new Request(pathname), { ignoreVary: true });
+  return pagesCache.match(new Request(normalized), { ignoreVary: true });
 }
 
 async function handleNavigation(request: Request, url: URL): Promise<Response> {
+  const pathname = normalizePathname(url.pathname);
   try {
     const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
     if (response.ok) {
       const contentType = response.headers.get('content-type') ?? '';
       if (contentType.includes('text/html')) {
         const pagesCache = await caches.open(CACHE_NAMES.pages);
-        await pagesCache.put(new Request(url.pathname), response.clone());
+        await pagesCache.put(new Request(pathname), response.clone());
       }
       return response;
     }
@@ -170,7 +178,7 @@ async function handleNavigation(request: Request, url: URL): Promise<Response> {
   }
 
   // Fallback chain: cached page -> cached app shell (/) -> cached /offline -> inline HTML
-  const cachedPage = await matchCachedPage(url.pathname);
+  const cachedPage = await matchCachedPage(pathname);
   if (cachedPage) return cachedPage;
 
   const cachedShell = await matchCachedPage('/');

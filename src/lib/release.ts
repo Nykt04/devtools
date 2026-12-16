@@ -1,10 +1,10 @@
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 export const RELEASE_DATE = '2026-12-16';
-export const RELEASE_TITLE = 'Reliable Offline PWA & Self-Hosted PDF Engine';
+export const RELEASE_TITLE = 'Full Offline Support Across All Tools & Design Toolkit';
 export const RELEASE_STORAGE_KEY = 'devtools:seen-version';
 
 export const RELEASE_NOTES: string[] = [
-  'Rebuilt the production Serwist service worker with versioned caches, automatic old-cache cleanup, stale-while-revalidate static caching, and a never-fail navigation fallback chain (cached page → cached app shell → /offline)',
-  'Self-hosted all PDF.js standard fonts, cMaps, WASM decoders, and ICC profiles under /pdfjs/ and precached /, /tools/pdf-compressor, /offline, and the PDF worker so PDF compression runs with zero network calls offline',
-  'Added Vercel and Next.js no-cache + Service-Worker-Allowed headers for /sw.js, updated manifest.webmanifest with scope "/" and a 512×512 maskable icon, and added offline Playwright E2E coverage',
+  'Precached all 28 app routes (/design, all 5 Design Toolkit tools, all 21 utility tools, /, and /offline) so tapping any feature offline opens the tool directly instead of falling back to the home upload screen',
+  'Bumped service worker caches to v3, normalized trailing slashes on offline navigations, and fixed Background Remover AI model caching for staticimgly.com',
+  'Routed Visual-mode PDF-to-Word and PDF-to-HTML through openPdfDocument so self-hosted /pdfjs/ assets work offline across every PDF converter, with expanded offline Playwright E2E coverage',
 ];

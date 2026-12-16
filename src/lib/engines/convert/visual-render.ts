@@ -10,7 +10,7 @@ import {
   type HtmlMediaMode,
   type HtmlToPdfOptions,
 } from './options';
-import { loadPdfJs } from './pdf-reader';
+import { openPdfDocument } from './pdfjs-loader';
 
 function canvasToJpegBytes(canvas: HTMLCanvasElement, quality: number): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
@@ -85,13 +85,7 @@ export async function pdfToExactDocx(
   throwIfAborted(signal);
   onProgress?.(0.05, 'process');
 
-  const pdfjs = await loadPdfJs();
-  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
-  try {
-    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-  } catch {
-    throw new Error('This PDF is password-protected or corrupted.');
-  }
+  const { doc } = await openPdfDocument(buffer);
 
   const totalPages = doc.numPages;
   if (totalPages === 0) {
@@ -211,13 +205,7 @@ export async function pdfToExactHtml(
   throwIfAborted(signal);
   onProgress?.(0.05, 'process');
 
-  const pdfjs = await loadPdfJs();
-  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
-  try {
-    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
-  } catch {
-    throw new Error('This PDF is password-protected or corrupted.');
-  }
+  const { doc } = await openPdfDocument(buffer);
 
   const totalPages = doc.numPages;
   if (totalPages === 0) {
