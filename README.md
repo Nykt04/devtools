@@ -9,6 +9,7 @@ A privacy-first, 100% browser-local file and media utility hub built with Next.j
 - **Video Compressor** (`video-compressor`) — Single-threaded FFmpeg WASM (`@ffmpeg/ffmpeg`) with MP4/H.264 presets
 - **PDF Compressor** (`pdf-compressor`) — Client-side page re-encoding via `pdfjs-dist` + `pdf-lib`
 - **PDF Merge** (`pdf-merge`) — Lossless multi-PDF reordering and merging via `pdf-lib`
+- **Unlock PDF** (`unlock-pdf`) — Authorized PDF password & restriction removal via `POST /api/unlock-pdf` (`@neslinesli93/qpdf-wasm`) with single-file and ZIP downloads
 - **ZIP & File Compressor** (`zip-compressor`) — Fast client-side ZIP creation & extraction via `fflate`
 
 ## Scripts
@@ -33,6 +34,27 @@ A privacy-first, 100% browser-local file and media utility hub built with Next.j
 3. Register the dynamic (`ssr: false`) component entry in [`src/tools/components.tsx`](./src/tools/components.tsx).
 
 Routes (`/tools/<slug>`), SEO metadata, FAQ JSON-LD, `sitemap.xml`, `Cmd+K` search, and Homepage Universal Dropzone suggestions derive automatically from `src/tools/registry.ts`.
+
+## Unlock PDF — Setup, Dependencies & Testing
+
+- **Decryption engine:** Uses [`@neslinesli93/qpdf-wasm`](https://www.npmjs.com/package/@neslinesli93/qpdf-wasm) (QPDF compiled to WebAssembly) inside `POST /api/unlock-pdf`, so no native `qpdf` or Python installation is required. Run `npm install` and it works out of the box on Windows, macOS, Linux, and Vercel.
+- **Security & privacy:**
+  - Only decrypts PDFs with the user-supplied password (or owner-password-only PDFs that already open without a password). No brute-force or cracking logic exists.
+  - Validates `%PDF-` magic bytes, enforces a 50 MB per-file limit, applies per-IP rate limiting (20 requests/minute), requires HTTPS in production (localhost exempt), never logs or stores passwords, and processes files strictly in isolated per-request memory before unlinking immediately.
+- **API contract (`POST /api/unlock-pdf`):** Accepts `multipart/form-data` with fields `file` (PDF) and `password` (string, optional for owner-only PDFs). Returns `200` with `Content-Type: application/pdf` stream on success, or JSON `{ code, error }` on validation/auth failures (`400`, `401`, `403`, `413`, `422`, `429`).
+- **How to test with a sample password-protected PDF:**
+  1. Run the automated unit & API test suite (which generates real AES-256 user-protected and owner-only PDFs on the fly):
+     ```bash
+     npx vitest run src/lib/server/pdf-unlock.test.ts
+     ```
+  2. To generate a local sample PDF (`sample-locked.pdf`, password `secret123`) for manual UI or `curl` testing:
+     ```bash
+     node -e "const q=require('@neslinesli93/qpdf-wasm'),{PDFDocument}=require('pdf-lib'),fs=require('node:fs');(async()=>{const d=await PDFDocument.create();d.addPage().drawText('Hello Unlocked PDF');const p=await d.save();const m=await q({locateFile:()=>require.resolve('@neslinesli93/qpdf-wasm/dist/qpdf.wasm'),noInitialRun:true});m.FS.writeFile('/in.pdf',p);m.callMain(['--encrypt','secret123','owner123','256','--','/in.pdf','/out.pdf']);fs.writeFileSync('sample-locked.pdf',m.FS.readFile('/out.pdf'));})();"
+     ```
+  3. Start the dev server (`npm run dev`), visit `http://localhost:3000/tools/unlock-pdf`, upload `sample-locked.pdf`, and unlock it with `secret123` — or test the endpoint directly:
+     ```bash
+     curl -X POST http://localhost:3000/api/unlock-pdf -F "file=@sample-locked.pdf" -F "password=secret123" --output sample-unlocked.pdf
+     ```
 
 ## Licensing Note
 

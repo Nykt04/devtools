@@ -1,6 +1,6 @@
 {
   "name": "devtools",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "scripts": {
     "postinstall": "node scripts/copy-pdf-assets.mjs",
@@ -19,6 +19,7 @@
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
     "@imgly/background-removal": "^1.7.0",
+    "@neslinesli93/qpdf-wasm": "^0.3.1",
     "@serwist/next": "^9.6.0",
     "docx": "^9.16.2",
     "docx-preview": "^0.4.1",

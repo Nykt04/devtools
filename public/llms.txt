@@ -13,4 +13,5 @@
 - [Video Compressor](/tools/video-compressor): Reduce MP4, MOV, WebM, MKV, and AVI video sizes locally with FFmpeg WebAssembly.
 - [PDF Compressor](/tools/pdf-compressor): Compress oversized PDF files locally with balanced or strong presets.
 - [PDF Merge](/tools/pdf-merge): Combine and reorder multiple PDF documents losslessly in browser memory.
+- [Unlock PDF](/tools/unlock-pdf): Remove password protection and restrictions from authorized PDF files via HTTPS with immediate in-memory cleanup and batch ZIP downloads.
 - [ZIP & File Compressor](/tools/zip-compressor): Create or extract ZIP archives offline in your browser.

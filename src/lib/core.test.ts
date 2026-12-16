@@ -7,10 +7,10 @@ import { setHandoff, consumeHandoff } from '@/lib/handoff-store';
 import { dedupeName, formatBytes, replaceExt, checkSize } from '@/lib/file-utils';
 
 describe('toolRegistry', () => {
-  it('contains 7 unique tools with complete SEO metadata and FAQs', () => {
-    expect(tools).toHaveLength(7);
+  it('contains 8 unique tools with complete SEO metadata and FAQs', () => {
+    expect(tools).toHaveLength(8);
     const slugs = new Set(tools.map((t) => t.slug));
-    expect(slugs.size).toBe(7);
+    expect(slugs.size).toBe(8);
 
     for (const tool of tools) {
       expect(tool.seo.title.length).toBeGreaterThan(5);
@@ -37,6 +37,7 @@ describe('matchTools', () => {
     ]);
     const slugs = matches.map((t) => t.slug);
     expect(slugs[0]).toBe('pdf-merge');
+    expect(slugs).toContain('unlock-pdf');
     expect(slugs).not.toContain('pdf-compressor');
     expect(slugs).toContain('zip-compressor');
   });

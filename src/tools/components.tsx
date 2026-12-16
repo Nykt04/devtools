@@ -33,6 +33,10 @@ export const toolComponents: Record<string, ComponentType> = {
     ssr: false,
     loading: () => <ToolLoadingSpinner />,
   }),
+  'unlock-pdf': dynamic(() => import('./unlock-pdf'), {
+    ssr: false,
+    loading: () => <ToolLoadingSpinner />,
+  }),
   'zip-compressor': dynamic(() => import('./zip-compressor'), {
     ssr: false,
     loading: () => <ToolLoadingSpinner />,

@@ -1,12 +1,11 @@
-export const APP_VERSION = '1.2.0';
-export const RELEASE_DATE = '2026-12-14';
-export const RELEASE_TITLE = 'Universal Batch Converter, PDF/A & SEO Upgrade';
+export const APP_VERSION = '1.3.0';
+export const RELEASE_DATE = '2026-12-16';
+export const RELEASE_TITLE = 'Unlock PDF Tool & Secure Decryption API';
 export const RELEASE_STORAGE_KEY = 'devtools:seen-version';
 
 export const RELEASE_NOTES: string[] = [
-  'Batch multi-file conversion queue with reordering and ZIP bundling across PDF, Office, HTML, data, and images',
-  'PDF/A-1b, 2b & 3b archival conversion plus full embedded PDF image extraction (no page or image caps)',
-  'Multi-language local OCR (auto/force/off) and layout controls for Images → PDF, HTML → PDF, and Excel → PDF',
-  'Fixed 2-column table column-break overlaps in DOCX → PDF and 2-column table detection in PDF → DOCX',
-  'Technical SEO upgrade: canonical URLs, JSON-LD structured data, Open Graph preview card, and /llms.txt',
+  'New Unlock PDF tool (/tools/unlock-pdf) to remove passwords and editing/printing restrictions from authorized PDFs',
+  'Automatic encryption detection on upload: skips unprotected PDFs, unlocks owner-restriction-only files with no password, and supports per-file or shared passwords for batch unlocking',
+  'Secure POST /api/unlock-pdf endpoint powered by qpdf-wasm with %PDF magic-byte validation, 50 MB size limit, rate limiting, HTTPS enforcement, zero password logging, and immediate in-memory cleanup',
+  'Single-file download or automatic ZIP archive bundling when unlocking multiple PDFs, with inline retry for wrong passwords',
 ];

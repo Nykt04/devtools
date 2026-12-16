@@ -37,7 +37,7 @@ export function ToolShell({ tool, children }: ToolShellProps) {
       <div className="mb-8 space-y-3">
         <p className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wide text-nb-ink">
           <Lock className="h-3.5 w-3.5 shrink-0" />
-          Processed locally — files never leave your device
+          {tool.processingBadge ?? 'Processed locally — files never leave your device'}
         </p>
         <h1 className="text-3xl font-black tracking-tight text-nb-ink sm:text-4xl">
           {tool.name}

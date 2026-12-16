@@ -7,6 +7,7 @@ import {
   FileDown,
   Files,
   ImageDown,
+  Unlock,
   Video,
   Wrench,
 } from 'lucide-react';
@@ -30,6 +31,8 @@ export function ToolIcon({ name, className = 'w-5 h-5' }: ToolIconProps) {
       return <FileDown className={className} />;
     case 'Files':
       return <Files className={className} />;
+    case 'Unlock':
+      return <Unlock className={className} />;
     case 'FileArchive':
       return <FileArchive className={className} />;
     default:

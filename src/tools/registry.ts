@@ -31,6 +31,7 @@ export interface ToolDef {
     warn: number;
     block: number;
   };
+  processingBadge?: string;
 }
 
 export const tools: ToolDef[] = [
@@ -198,6 +199,47 @@ export const tools: ToolDef[] = [
       ],
     },
     maxRecommendedMB: { warn: 50, block: 150 },
+  },
+  {
+    slug: 'unlock-pdf',
+    name: 'Unlock PDF',
+    category: 'PDF',
+    tagline: 'Remove password protection and restrictions from authorized PDF files.',
+    icon: 'Unlock',
+    keywords: [
+      'unlock pdf',
+      'remove pdf password',
+      'decrypt pdf',
+      'pdf password remover',
+      'remove pdf restrictions',
+      'unprotect pdf',
+    ],
+    accept: {
+      mimeTypes: ['application/pdf'],
+      extensions: ['.pdf'],
+    },
+    multiple: true,
+    seo: {
+      title: 'Free Unlock PDF — Remove PDF Password Protection Securely',
+      description:
+        'Remove user passwords and editing or printing restrictions from PDF files you are authorized to open. Supports batch unlocking with ZIP download.',
+      faqs: [
+        {
+          q: 'Can this tool crack or guess a forgotten PDF password?',
+          a: 'No. Unlock PDF only removes protection when you provide the correct password (or when a file has owner restrictions only and opens without a password). It does not attempt brute-force or dictionary cracking.',
+        },
+        {
+          q: 'Are my PDF files or passwords stored on the server?',
+          a: 'Never. Files are decrypted in isolated memory via HTTPS and deleted immediately once unlocked. Passwords are never logged or stored.',
+        },
+        {
+          q: 'What happens if I upload a PDF with editing restrictions but no open password?',
+          a: 'Owner-password-only PDFs are detected automatically and unlocked without requiring a password. Unencrypted PDFs are flagged as not protected and skipped.',
+        },
+      ],
+    },
+    maxRecommendedMB: { warn: 50, block: 50 },
+    processingBadge: 'Encrypted HTTPS transfer • Files deleted immediately after unlocking',
   },
   {
     slug: 'zip-compressor',

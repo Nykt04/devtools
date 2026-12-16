@@ -65,12 +65,17 @@ const engineAssetsRule = {
   }),
 };
 
+const apiRule = {
+  matcher: ({ url }: { url: URL }) => url.pathname.startsWith('/api/'),
+  handler: new NetworkOnly(),
+};
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: [devChunksRule, engineAssetsRule, ...defaultCache],
+  runtimeCaching: [apiRule, devChunksRule, engineAssetsRule, ...defaultCache],
 });
 
 self.addEventListener('activate', (event) => {

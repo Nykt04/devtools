@@ -17,6 +17,10 @@ const withSerwist = withSerwistInit({
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  serverExternalPackages: ['@neslinesli93/qpdf-wasm'],
+  outputFileTracingIncludes: {
+    '/api/unlock-pdf': ['./node_modules/@neslinesli93/qpdf-wasm/dist/**/*'],
+  },
   webpack(config, { isServer, webpack }) {
     // pdfjs-dist/build/pdf.mjs declares `var __webpack_exports__`, which collides with Next.js Webpack 5 factories
     config.resolve.alias = {
