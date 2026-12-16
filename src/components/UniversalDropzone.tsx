@@ -48,7 +48,7 @@ export function UniversalDropzone() {
           handleFiles(e.dataTransfer.files);
         }}
         className={`nb-card relative border-dashed p-8 text-center transition-colors ${
-          dragging ? '!bg-nb-accent text-black' : '!bg-nb-surface'
+          dragging ? '!bg-nb-accent text-nb-accent-ink' : '!bg-nb-surface'
         }`}
       >
         <input
@@ -62,14 +62,14 @@ export function UniversalDropzone() {
           }}
         />
 
-        <div className="nb-tile mx-auto mb-3.5 h-12 w-12 bg-nb-accent text-black">
+        <div className="nb-tile mx-auto mb-3.5 h-12 w-12 bg-nb-accent text-nb-accent-ink">
           <Upload className="h-6 w-6" />
         </div>
 
-        <h2 className={`text-xl font-extrabold ${dragging ? 'text-black' : 'text-nb-ink'}`}>
+        <h2 className={`text-xl font-extrabold ${dragging ? 'text-nb-accent-ink' : 'text-nb-ink'}`}>
           Drop any file to see matching tools
         </h2>
-        <p className={`mt-1.5 text-sm font-medium ${dragging ? 'text-black' : 'text-nb-muted'}`}>
+        <p className={`mt-1.5 text-sm font-medium ${dragging ? 'text-nb-accent-ink' : 'text-nb-muted'}`}>
           Images, videos, PDFs, Word, Excel, CSV, JSON, Markdown, or any files — processed 100% locally in your browser.
         </p>
 
@@ -127,7 +127,7 @@ export function UniversalDropzone() {
                 onClick={() => handleSelectTool(tool.slug)}
                 className="nb-card nb-card-hover group flex w-full min-w-0 items-center gap-3 overflow-hidden p-3.5 text-left"
               >
-                <div className="nb-tile h-10 w-10 shrink-0 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-black">
+                <div className="nb-tile h-10 w-10 shrink-0 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-nb-accent-ink">
                   <ToolIcon name={tool.icon} className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">

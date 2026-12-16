@@ -217,7 +217,7 @@ export default function ZipCompressorTool() {
             {files.map((file, idx) => (
               <li
                 key={`${file.name}-${idx}`}
-                className="flex items-center justify-between gap-3 border-[3px] border-nb-ink bg-nb-surface px-4 py-2.5 text-sm shadow-[3px_3px_0_0_var(--nb-ink)]"
+                className="flex items-center justify-between gap-3 border-[3px] border-nb-ink bg-nb-surface px-4 py-2.5 text-sm shadow-[3px_3px_0_0_var(--nb-shadow)]"
               >
                 <div className="min-w-0 flex-1">
                   <span className="block truncate font-extrabold text-nb-ink" title={file.name}>

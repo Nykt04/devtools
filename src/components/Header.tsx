@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { InstallPwaButton } from '@/components/InstallPwaButton';
+import { ThemePicker } from '@/components/ThemePicker';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { openReleaseNotice } from '@/components/ReleaseNotice';
 import { ToolIcon } from '@/components/ToolIcon';
@@ -174,17 +175,18 @@ export function Header({
           </Link>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <ThemePicker />
             <ThemeToggle />
             <InstallPwaButton />
             <button
               type="button"
               onClick={openPalette}
-              className="nb-btn nb-btn-secondary !px-2.5 !py-1.5 text-sm sm:!px-3"
+              className="nb-btn nb-btn-secondary h-10 w-10 !p-0 text-sm leading-none sm:w-auto sm:!px-3.5"
               aria-label="Search tools"
             >
-              <Search className="h-4 w-4 text-nb-ink" />
+              <Search className="h-4 w-4 shrink-0 text-nb-ink" />
               <span className="hidden sm:inline">Search tools</span>
-              <kbd className="hidden border-2 border-nb-ink bg-nb-bg px-1.5 py-0.5 font-mono text-xs font-bold text-nb-ink sm:inline">
+              <kbd className="hidden h-5 items-center border-2 border-nb-ink bg-nb-bg px-1.5 font-mono text-[11px] font-bold leading-none text-nb-ink sm:inline-flex">
                 ⌘K
               </kbd>
             </button>
@@ -194,12 +196,12 @@ export function Header({
               onClick={() => (menuOpen ? closeMenu(false) : setMenuOpen(true))}
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
-              className="nb-btn nb-btn-secondary !px-2.5 !py-1.5 text-sm"
+              className="nb-btn nb-btn-secondary h-10 w-10 !p-0 text-sm leading-none md:w-auto md:!px-3.5"
             >
               {menuOpen ? (
-                <X className="h-4 w-4 text-nb-ink" />
+                <X className="h-4 w-4 shrink-0 text-nb-ink" />
               ) : (
-                <Menu className="h-4 w-4 text-nb-ink" />
+                <Menu className="h-4 w-4 shrink-0 text-nb-ink" />
               )}
               <span className="hidden md:inline">Menu</span>
             </button>
@@ -225,7 +227,7 @@ export function Header({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="text-base font-black text-nb-ink">Menu</span>
-                  <span className="nb-tag !bg-nb-accent font-mono text-[11px] !text-black">
+                  <span className="nb-tag !bg-nb-accent font-mono text-[11px] !text-nb-accent-ink">
                     v{APP_VERSION}
                   </span>
                 </div>
@@ -234,7 +236,7 @@ export function Header({
                   type="button"
                   onClick={() => closeMenu(true)}
                   aria-label="Close navigation menu"
-                  className="shrink-0 cursor-pointer border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+                  className="shrink-0 cursor-pointer border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -306,7 +308,7 @@ export function Header({
                         href={`/tools/${tool.slug}`}
                         data-utility-item="true"
                         onClick={() => closeMenu(false)}
-                        className="group flex items-center gap-2.5 border-2 border-nb-ink bg-nb-bg px-3 py-2 text-sm font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+                        className="group flex items-center gap-2.5 border-2 border-nb-ink bg-nb-bg px-3 py-2 text-sm font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
                       >
                         <span className="nb-tile h-7 w-7 shrink-0 bg-nb-surface text-nb-ink">
                           <ToolIcon name={tool.icon} className="h-3.5 w-3.5" />

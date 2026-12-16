@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 import { Document, Packer, PageBreak, Paragraph, TextRun } from 'docx';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import { normalizeHex } from '../src/lib/contrast';
+import { APP_VERSION, RELEASE_STORAGE_KEY } from '../src/lib/release';
 import { tools } from '../src/tools/registry';
 
 // 1x1 transparent PNG
@@ -598,4 +600,165 @@ test('dark mode toggle updates html class, persists across reload, and toggles b
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
   await expect(page.getByRole('button', { name: 'Switch to dark mode' })).toBeVisible();
+});
+
+test('color theme picker switches between YouTube, Kathea Theme, Green Theme, and Default with Light/Dark/System modes, syncs theme-color, and fits 375px mobile', async ({
+  page,
+}) => {
+  await page.addInitScript(
+    ({ key, version }) => {
+      window.localStorage.setItem(key, version);
+    },
+    { key: RELEASE_STORAGE_KEY, version: APP_VERSION },
+  );
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+
+  const getToken = async (name: string) => {
+    const raw = await page.evaluate((varName) =>
+      getComputedStyle(document.documentElement).getPropertyValue(varName).trim(),
+    name);
+    return normalizeHex(raw) ?? raw.toUpperCase();
+  };
+
+  const getMetaThemeColor = async () => {
+    const raw = await page.evaluate(
+      () => document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content ?? '',
+    );
+    return normalizeHex(raw) ?? raw.toUpperCase();
+  };
+
+  // Version/local banner was removed from homepage hero
+  await expect(
+    page.getByText('100% Local in Your Browser • Zero Uploads • Offline PWA'),
+  ).toHaveCount(0);
+
+  // All visible navbar buttons share the exact same height (40px) and top/bottom alignment
+  const assertUniformNavbarButtonHeights = async () => {
+    const metrics = await page.evaluate(() => {
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('header button'));
+      const visible = buttons
+        .map((btn) => ({ btn, rect: btn.getBoundingClientRect() }))
+        .filter(({ rect }) => rect.width > 0 && rect.height > 0);
+      const kbdEl = document.querySelector<HTMLElement>('header button kbd');
+      const kbdRect = kbdEl?.getBoundingClientRect();
+      const kbdBtnRect = kbdEl?.closest('button')?.getBoundingClientRect();
+      return {
+        rects: visible.map(({ rect }) => ({
+          top: rect.top,
+          bottom: rect.bottom,
+          height: rect.height,
+        })),
+        kbd:
+          kbdRect && kbdBtnRect && kbdRect.width > 0 && kbdRect.height > 0
+            ? {
+                height: kbdRect.height,
+                centerDiff: Math.abs(
+                  kbdRect.top + kbdRect.height / 2 - (kbdBtnRect.top + kbdBtnRect.height / 2),
+                ),
+              }
+            : null,
+      };
+    });
+    expect(metrics.rects.length).toBeGreaterThanOrEqual(4);
+    const first = metrics.rects[0];
+    for (const r of metrics.rects) {
+      expect(Math.round(r.height)).toBe(40);
+      expect(Math.abs(r.top - first.top)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(r.bottom - first.bottom)).toBeLessThanOrEqual(0.5);
+    }
+    if (metrics.kbd) {
+      expect(metrics.kbd.height).toBeLessThanOrEqual(22);
+      expect(metrics.kbd.centerDiff).toBeLessThanOrEqual(1);
+    }
+  };
+  await assertUniformNavbarButtonHeights();
+
+  // Switch to YouTube (Light)
+  await page.getByRole('button', { name: 'Color theme' }).click();
+  await page.getByRole('radio', { name: /YouTube/i }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'youtube');
+  expect(await getToken('--nb-accent')).toBe('#CC0000');
+  expect(await getMetaThemeColor()).toBe('#CC0000');
+
+  // Persists across reload with pre-paint theme-color
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'youtube');
+  expect(await getToken('--nb-accent')).toBe('#CC0000');
+  expect(await getMetaThemeColor()).toBe('#CC0000');
+
+  // Toggle dark mode with YouTube active (softer low-contrast dark mode)
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  expect(await getToken('--nb-accent')).toBe('#F27E7E');
+  expect(await getToken('--nb-bg')).toBe('#2B2B30');
+  expect(await getMetaThemeColor()).toBe('#2B2B30');
+
+  // Switch to Kathea Theme (Dark -> Light using popover mode toggle)
+  await page.getByRole('button', { name: 'Color theme' }).click();
+  const modeGroup = page.getByRole('group', { name: 'Color mode' });
+  await expect(modeGroup).toBeVisible();
+  await page.getByRole('radio', { name: /Kathea Theme/i }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'kathea');
+  expect(await getToken('--nb-accent')).toBe('#F297C0');
+  expect(await getToken('--nb-bg')).toBe('#362931');
+  expect(await getMetaThemeColor()).toBe('#362931');
+
+  await page.getByRole('button', { name: 'Color theme' }).click();
+  await modeGroup.getByRole('button', { name: 'Light' }).click();
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  expect(await getToken('--nb-accent')).toBe('#B43165');
+  expect(await getToken('--nb-bg')).toBe('#FFF1F7');
+  expect(await getMetaThemeColor()).toBe('#B43165');
+
+  // Switch to Green Theme (Light -> Dark -> System)
+  await page.getByRole('radio', { name: /Green Theme/i }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'green');
+  expect(await getToken('--nb-accent')).toBe('#157A4A');
+  expect(await getToken('--nb-bg')).toBe('#ECF7EF');
+  expect(await getMetaThemeColor()).toBe('#157A4A');
+
+  await page.getByRole('button', { name: 'Color theme' }).click();
+  await page.getByRole('group', { name: 'Color mode' }).getByRole('button', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  expect(await getToken('--nb-accent')).toBe('#84DBA9');
+  expect(await getToken('--nb-bg')).toBe('#28352E');
+  expect(await getMetaThemeColor()).toBe('#28352E');
+
+  // System mode tracks OS prefers-color-scheme live and persists across reload
+  await page.getByRole('group', { name: 'Color mode' }).getByRole('button', { name: 'System' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-color-mode', 'system');
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  expect(await getMetaThemeColor()).toBe('#157A4A');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  expect(await getToken('--nb-bg')).toBe('#28352E');
+  expect(await getMetaThemeColor()).toBe('#28352E');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'green');
+  await expect(page.locator('html')).toHaveAttribute('data-color-mode', 'system');
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  expect(await getMetaThemeColor()).toBe('#28352E');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  expect(await getMetaThemeColor()).toBe('#157A4A');
+
+  // Mobile 375px viewport: uniform navbar heights + open 4-theme & 3-mode popover produce zero horizontal overflow
+  await page.setViewportSize({ width: 375, height: 812 });
+  await assertUniformNavbarButtonHeights();
+  await page.getByRole('button', { name: 'Color theme' }).click();
+  await expect(page.getByRole('radiogroup', { name: 'Color theme options' })).toBeVisible();
+  const fitsWithPopoverOpen = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(fitsWithPopoverOpen).toBe(true);
+
+  // Switch back to Default
+  await page.getByRole('radio', { name: /Default/i }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  expect(await getToken('--nb-accent')).toBe('#FF5500');
+  expect(await getMetaThemeColor()).toBe('#FF5500');
 });

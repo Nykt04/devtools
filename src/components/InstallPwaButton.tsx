@@ -95,9 +95,9 @@ export function InstallPwaButton() {
         type="button"
         onClick={handleInstallClick}
         aria-label="Install App"
-        className="nb-btn nb-btn-primary !px-3 !py-1.5 text-sm"
+        className="nb-btn nb-btn-primary h-10 w-10 !p-0 text-sm leading-none sm:w-auto sm:!px-3.5"
       >
-        <Download className="h-4 w-4 text-black" />
+        <Download className="h-4 w-4 shrink-0 text-nb-accent-ink" />
         <span className="hidden sm:inline">Install App</span>
       </button>
 
@@ -121,7 +121,7 @@ export function InstallPwaButton() {
                 type="button"
                 onClick={() => setShowHelp(false)}
                 aria-label="Close install dialog"
-                className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-black"
+                className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink"
               >
                 <X className="h-4 w-4" />
               </button>

@@ -78,7 +78,7 @@ export function LogoSplash() {
         fill="none"
         overflow="visible"
         xmlns="http://www.w3.org/2000/svg"
-        className="h-52 w-52 shadow-[10px_10px_0_0_#FF5500] sm:h-72 sm:w-72"
+        className="h-52 w-52 shadow-[10px_10px_0_0_var(--nb-accent)] sm:h-72 sm:w-72"
         aria-hidden="true"
       >
         <rect
@@ -87,13 +87,13 @@ export function LogoSplash() {
           width="496"
           height="496"
           fill="#000000"
-          stroke="var(--nb-ink)"
+          stroke="var(--nb-border)"
           strokeWidth="16"
           className="nb-splash-frame"
         />
         <path
           d="M256 96L400 179V245L348 215V196L256 143L164 196V215L112 245V179L256 96Z"
-          fill="#FF5500"
+          fill="var(--nb-accent)"
           className="nb-splash-top"
         />
         <path
@@ -103,8 +103,8 @@ export function LogoSplash() {
         />
         <g className="nb-splash-cube">
           <path d="M256 184L318 220L256 256L194 220L256 184Z" fill="#FFFFFF" />
-          <path d="M194 220L256 256V328L194 292V220Z" fill="#FF5500" />
-          <path d="M318 220L256 256V328L318 292V220Z" fill="#FFF8E7" />
+          <path d="M194 220L256 256V328L194 292V220Z" fill="var(--nb-accent)" />
+          <path d="M318 220L256 256V328L318 292V220Z" fill="var(--nb-logo-cube-right)" />
         </g>
       </svg>
 

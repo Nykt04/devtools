@@ -161,7 +161,7 @@ export function CommandPalette() {
           <button
             type="button"
             onClick={closePalette}
-            className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-black"
+            className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink"
             aria-label="Close search"
           >
             <X className="h-4 w-4" />
@@ -185,7 +185,7 @@ export function CommandPalette() {
                   onClick={() => navigateTo(item.href)}
                   className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors ${
                     isSelected
-                      ? 'border-2 border-nb-ink bg-nb-accent text-black'
+                      ? 'border-2 border-nb-ink bg-nb-accent text-nb-accent-ink'
                       : 'border-2 border-transparent bg-nb-surface text-nb-ink hover:bg-nb-bg'
                   }`}
                 >
@@ -193,15 +193,23 @@ export function CommandPalette() {
                     <ToolIcon name={item.icon} className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-extrabold">{item.name}</span>
-                      <span className="border border-nb-ink bg-nb-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-nb-ink">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[15px] font-black tracking-tight sm:text-base">
+                        {item.name}
+                      </span>
+                      <span
+                        className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
+                          isSelected
+                            ? 'border-nb-accent-ink/30 bg-nb-accent-ink/10 text-nb-accent-ink/80'
+                            : 'border-nb-border/60 bg-nb-bg/70 text-nb-muted'
+                        }`}
+                      >
                         {item.category}
                       </span>
                     </div>
                     <p
                       className={`truncate text-xs font-medium ${
-                        isSelected ? 'text-black' : 'text-nb-muted'
+                        isSelected ? 'text-nb-accent-ink/80' : 'text-nb-muted'
                       }`}
                     >
                       {item.tagline}

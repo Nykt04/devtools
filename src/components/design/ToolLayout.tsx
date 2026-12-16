@@ -170,8 +170,8 @@ export function ToolLayout({
             aria-label={isFavorite ? `Remove ${tool.name} from favorites` : `Save ${tool.name} to favorites`}
             className={`inline-flex cursor-pointer items-center gap-1.5 border-2 border-nb-ink px-2.5 py-1 text-xs font-extrabold transition-colors focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent ${
               isFavorite
-                ? 'bg-nb-accent text-black'
-                : 'bg-nb-surface text-nb-ink hover:bg-nb-accent hover:text-black'
+                ? 'bg-nb-accent text-nb-accent-ink'
+                : 'bg-nb-surface text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink'
             }`}
           >
             <Star

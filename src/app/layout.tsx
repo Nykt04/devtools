@@ -6,6 +6,7 @@ import { CommandPalette } from '@/components/CommandPalette';
 import { LogoSplash } from '@/components/LogoSplash';
 import { ReleaseNotice, ReleaseVersionTrigger } from '@/components/ReleaseNotice';
 import { BRAND, getSiteUrl } from '@/lib/brand';
+import { COLOR_THEMES, DEFAULT_COLOR_THEME, getColorTheme } from '@/lib/themes';
 
 const spaceGrotesk = Space_Grotesk({
   variable: '--font-space-grotesk',
@@ -74,12 +75,18 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#FF5500',
+  themeColor: getColorTheme(DEFAULT_COLOR_THEME).light.themeColor,
   viewportFit: 'cover',
 };
 
+const THEME_COLOR_MAP = JSON.stringify(
+  Object.fromEntries(COLOR_THEMES.map((t) => [t.id, [t.light.themeColor, t.dark.themeColor]])),
+);
+
 const THEME_INIT_SCRIPT =
-  "try{var t=localStorage.getItem('devtools:theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}";
+  "try{var r=document.documentElement,t=localStorage.getItem('devtools:theme'),m=(t==='light'||t==='dark'||t==='system')?t:'system',d=m==='dark'||(m==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);r.classList.toggle('dark',d);r.dataset.colorMode=m;var p=localStorage.getItem('devtools:palette'),c=" +
+  THEME_COLOR_MAP +
+  ",id=(p&&p!=='default'&&c[p])?p:'default';if(id!=='default'){r.dataset.theme=id;}else{delete r.dataset.theme;}var meta=document.querySelector('meta[name=\"theme-color\"]');if(!meta){meta=document.createElement('meta');meta.name='theme-color';document.head.appendChild(meta);}meta.setAttribute('content',c[id][d?1:0]);}catch(e){}";
 
 const DEV_SW_CLEANUP_SCRIPT =
   "try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});});}if('caches' in window){caches.delete('next-static-js-assets');caches.delete('static-js-assets');}}catch(e){}";

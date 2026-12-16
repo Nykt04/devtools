@@ -5,7 +5,6 @@ import { ToolIcon } from '@/components/ToolIcon';
 import { UniversalDropzone } from '@/components/UniversalDropzone';
 import { designTools } from '@/design/registry';
 import { BRAND, getSiteUrl } from '@/lib/brand';
-import { APP_VERSION } from '@/lib/release';
 import { tools, type ToolCategory } from '@/tools/registry';
 
 const CATEGORIES: ToolCategory[] = [
@@ -56,10 +55,6 @@ export default function HomePage() {
           <Logo size={64} asButton />
         </div>
 
-        <p className="font-mono text-xs font-bold uppercase tracking-wider text-nb-ink">
-          v{APP_VERSION} — 100% Local in Your Browser • Zero Uploads • Offline PWA
-        </p>
-
         <h1 className="text-5xl font-black tracking-tight text-nb-ink sm:text-6xl">
           {BRAND.name}
         </h1>
@@ -108,7 +103,7 @@ export default function HomePage() {
                       className="nb-card nb-card-hover group flex min-w-0 flex-col justify-between p-5"
                     >
                       <div>
-                        <div className="nb-tile mb-4 h-11 w-11 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-black">
+                        <div className="nb-tile mb-4 h-11 w-11 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-nb-accent-ink">
                           <ToolIcon name={tool.icon} className="h-5 w-5" />
                         </div>
                         <h4 className="text-lg font-extrabold text-nb-ink">
@@ -152,7 +147,7 @@ export default function HomePage() {
               className="nb-card nb-card-hover group flex min-w-0 flex-col justify-between p-5"
             >
               <div>
-                <div className="nb-tile mb-4 h-11 w-11 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-black">
+                <div className="nb-tile mb-4 h-11 w-11 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-nb-accent-ink">
                   <ToolIcon name={tool.icon} className="h-5 w-5" />
                 </div>
                 <h3 className="text-lg font-extrabold text-nb-ink">{tool.name}</h3>

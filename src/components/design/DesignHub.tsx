@@ -33,7 +33,7 @@ function ToolCard({
     <div className="nb-card nb-card-hover group relative flex min-w-0 flex-col justify-between p-5">
       <div>
         <div className="mb-4 flex items-start justify-between gap-2">
-          <div className="nb-tile h-11 w-11 shrink-0 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-black">
+          <div className="nb-tile h-11 w-11 shrink-0 bg-nb-bg text-nb-ink transition-colors group-hover:bg-nb-accent group-hover:text-nb-accent-ink">
             <ToolIcon name={tool.icon} className="h-5 w-5" />
           </div>
           <div className="flex items-center gap-1.5">
@@ -45,8 +45,8 @@ function ToolCard({
               aria-label={isFavorite ? `Remove ${tool.name} from favorites` : `Save ${tool.name} to favorites`}
               className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center border-2 border-nb-ink transition-colors focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent ${
                 isFavorite
-                  ? 'bg-nb-accent text-black'
-                  : 'bg-nb-surface text-nb-ink hover:bg-nb-accent hover:text-black'
+                  ? 'bg-nb-accent text-nb-accent-ink'
+                  : 'bg-nb-surface text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink'
               }`}
             >
               <Star
@@ -214,7 +214,7 @@ export function DesignHub() {
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
-                className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-black"
+                className="border-2 border-nb-ink bg-nb-bg p-1 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -236,7 +236,7 @@ export function DesignHub() {
                 aria-pressed={active}
                 className={`inline-flex cursor-pointer items-center gap-1.5 border-2 border-nb-ink px-3 py-1.5 text-xs font-extrabold transition-colors focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent ${
                   active
-                    ? 'bg-nb-accent text-black shadow-[2px_2px_0_0_var(--nb-ink)]'
+                    ? 'bg-nb-accent text-nb-accent-ink shadow-[2px_2px_0_0_var(--nb-shadow)]'
                     : 'bg-nb-surface text-nb-ink hover:bg-nb-bg'
                 }`}
               >

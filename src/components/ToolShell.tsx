@@ -52,7 +52,7 @@ export function ToolShell({ tool, children }: ToolShellProps) {
         <div className="space-y-3">
           {tool.seo.faqs.map((faq) => (
             <details key={faq.q} className="nb-card group overflow-hidden">
-              <summary className="cursor-pointer list-none px-5 py-3.5 font-extrabold text-nb-ink marker:hidden group-open:border-b-[3px] group-open:border-nb-ink group-open:bg-nb-accent group-open:text-black">
+              <summary className="cursor-pointer list-none px-5 py-3.5 font-extrabold text-nb-ink marker:hidden group-open:border-b-[3px] group-open:border-nb-ink group-open:bg-nb-accent group-open:text-nb-accent-ink">
                 <div className="flex items-center justify-between gap-4">
                   <span className="min-w-0 break-words">{faq.q}</span>
                   <span className="shrink-0 text-lg font-black transition-transform group-open:rotate-45">

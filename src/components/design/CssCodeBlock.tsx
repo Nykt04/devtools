@@ -46,7 +46,7 @@ function highlightCss(code: string): ReactNode[] {
       const prefix = propWrap.slice(0, propWrap.length - propName.length);
       if (prefix) nodes.push(prefix);
       nodes.push(
-        <span key={key++} className="font-extrabold text-sky-700 dark:text-sky-300">
+        <span key={key++} className="font-extrabold text-nb-ink">
           {propName}
         </span>,
       );
@@ -54,7 +54,7 @@ function highlightCss(code: string): ReactNode[] {
       nodes.push(
         <span
           key={key++}
-          className="inline-flex items-center gap-1 font-extrabold text-emerald-700 dark:text-emerald-300"
+          className="inline-flex items-center gap-1 font-extrabold text-nb-accent"
         >
           <span
             aria-hidden="true"
@@ -66,7 +66,7 @@ function highlightCss(code: string): ReactNode[] {
       );
     } else if (numUnit) {
       nodes.push(
-        <span key={key++} className="font-bold text-purple-700 dark:text-purple-300">
+        <span key={key++} className="font-bold text-nb-ink">
           {numUnit}
         </span>,
       );
@@ -127,7 +127,7 @@ export function CssCodeBlock({
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="inline-flex cursor-pointer items-center gap-1 border-2 border-nb-ink bg-nb-surface px-2 py-1 font-mono text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+            className="inline-flex cursor-pointer items-center gap-1 border-2 border-nb-ink bg-nb-surface px-2 py-1 font-mono text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -140,7 +140,7 @@ export function CssCodeBlock({
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex cursor-pointer items-center gap-1 border-2 border-nb-ink bg-nb-surface px-2 py-1 font-mono text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+              className="inline-flex cursor-pointer items-center gap-1 border-2 border-nb-ink bg-nb-surface px-2 py-1 font-mono text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
             >
               <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Download</span>

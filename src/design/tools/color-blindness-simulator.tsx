@@ -340,14 +340,14 @@ export default function ColorBlindnessSimulatorTool() {
                 aria-pressed={active}
                 className={`cursor-pointer border-2 border-nb-ink p-2.5 text-left transition-colors focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent ${
                   active
-                    ? 'bg-nb-accent text-black shadow-[2px_2px_0_0_var(--nb-ink)]'
+                    ? 'bg-nb-accent text-nb-accent-ink shadow-[2px_2px_0_0_var(--nb-shadow)]'
                     : 'bg-nb-surface text-nb-ink hover:bg-nb-bg'
                 }`}
               >
                 <span className="block text-xs font-black uppercase">{mode.label}</span>
                 <span
                   className={`mt-0.5 block text-[11px] font-semibold ${
-                    active ? 'text-black/80' : 'text-nb-muted'
+                    active ? 'text-nb-accent-ink/85' : 'text-nb-muted'
                   }`}
                 >
                   {mode.summary}
@@ -438,7 +438,7 @@ export default function ColorBlindnessSimulatorTool() {
           {paletteError && (
             <p
               role="alert"
-              className="border-2 border-nb-ink bg-rose-700 px-2.5 py-1 text-xs font-bold text-white dark:bg-rose-400 dark:text-black"
+              className="border-2 border-nb-ink bg-nb-destructive px-2.5 py-1 text-xs font-bold text-nb-destructive-ink"
             >
               {paletteError}
             </p>
@@ -511,7 +511,7 @@ export default function ColorBlindnessSimulatorTool() {
           {uploadError && (
             <p
               role="alert"
-              className="border-2 border-nb-ink bg-rose-700 px-2.5 py-1 text-xs font-bold text-white dark:bg-rose-400 dark:text-black"
+              className="border-2 border-nb-ink bg-nb-destructive px-2.5 py-1 text-xs font-bold text-nb-destructive-ink"
             >
               {uploadError}
             </p>
@@ -530,7 +530,7 @@ export default function ColorBlindnessSimulatorTool() {
       </div>
 
       {inputMode === 'palette' ? (
-        <div className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[4px_4px_0_0_var(--nb-ink)]">
+        <div className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[4px_4px_0_0_var(--nb-shadow)]">
           <div className="space-y-1.5">
             <span className="font-mono text-[11px] font-extrabold uppercase text-nb-muted">
               Original Palette
@@ -581,7 +581,7 @@ export default function ColorBlindnessSimulatorTool() {
           </div>
         </div>
       ) : decodedImage ? (
-        <div className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[4px_4px_0_0_var(--nb-ink)]">
+        <div className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[4px_4px_0_0_var(--nb-shadow)]">
           <div className="space-y-1">
             <span className="font-mono text-[11px] font-extrabold uppercase text-nb-muted">
               Original Image

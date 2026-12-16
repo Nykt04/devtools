@@ -101,7 +101,7 @@ export function ReleaseNotice() {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <span className="nb-tag shrink-0 !bg-nb-accent font-mono !text-black">
+            <span className="nb-tag shrink-0 !bg-nb-accent font-mono !text-nb-accent-ink">
               v{APP_VERSION}
             </span>
             <h2
@@ -116,7 +116,7 @@ export function ReleaseNotice() {
             type="button"
             onClick={dismiss}
             aria-label="Close update notice"
-            className="shrink-0 cursor-pointer border-2 border-nb-ink bg-nb-bg p-1.5 text-nb-ink hover:bg-nb-accent hover:text-black"
+            className="shrink-0 cursor-pointer border-2 border-nb-ink bg-nb-bg p-1.5 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink"
           >
             <X className="h-4 w-4" />
           </button>

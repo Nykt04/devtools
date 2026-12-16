@@ -48,7 +48,7 @@ const STATIC_ASSET_RE =
   /\.(?:js|mjs|css|wasm|bcmap|pfb|ttf|otf|woff|woff2|icc|png|jpg|jpeg|svg|ico|webp)$/i;
 
 const OFFLINE_FALLBACK_HTML =
-  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | DevTools</title></head><body style="font-family:system-ui,sans-serif;background:#FFF8E7;color:#000;padding:2rem;text-align:center"><h1>You&apos;re offline</h1><p>This page is not cached yet. <a href="/tools/pdf-compressor">Open PDF Compressor</a> or <a href="/">go home</a>.</p></body></html>';
+  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | DevTools</title><style>body{font-family:system-ui,sans-serif;background:#FFF8E7;color:#000;padding:2rem;text-align:center}@media(prefers-color-scheme:dark){body{background:#2D2B29;color:#CFC9BE}a{color:#E88354}}</style></head><body><h1>You&apos;re offline</h1><p>This page is not cached yet. <a href="/tools/pdf-compressor">Open PDF Compressor</a> or <a href="/">go home</a>.</p></body></html>';
 
 const apiRule = {
   matcher: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>

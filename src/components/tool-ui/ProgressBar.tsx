@@ -48,7 +48,7 @@ export function ProgressBar({
 
       <div className="flex items-center justify-between gap-4 text-sm">
         <span className="font-extrabold text-nb-ink">{label}</span>
-        <span className="nb-tag !bg-nb-accent font-mono !text-black">{pct}%</span>
+        <span className="nb-tag !bg-nb-accent font-mono !text-nb-accent-ink">{pct}%</span>
       </div>
 
       <div

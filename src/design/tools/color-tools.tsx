@@ -329,7 +329,7 @@ export default function ColorToolsPage() {
                 <button
                   type="button"
                   onClick={() => void handleCopyFormat(row.key, row.canonical, row.label)}
-                  className="inline-flex cursor-pointer items-center gap-1 border-2 border-nb-ink bg-nb-surface px-2 py-0.5 font-mono text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+                  className="inline-flex cursor-pointer items-center gap-1 border-2 border-nb-ink bg-nb-surface px-2 py-0.5 font-mono text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
                 >
                   {copiedField === row.key ? (
                     <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -359,7 +359,7 @@ export default function ColorToolsPage() {
                 <p
                   id={errId}
                   role="alert"
-                  className="border-2 border-nb-ink bg-rose-700 px-2 py-1 text-xs font-bold text-white dark:bg-rose-400 dark:text-black"
+                  className="border-2 border-nb-ink bg-nb-destructive px-2 py-1 text-xs font-bold text-nb-destructive-ink"
                 >
                   {error}
                 </p>
@@ -374,7 +374,7 @@ export default function ColorToolsPage() {
   const preview = (
     <section aria-label="Color preview" className="space-y-4">
       <div
-        className="flex min-h-40 flex-col justify-between border-[3px] border-nb-ink p-5 shadow-[4px_4px_0_0_var(--nb-ink)] transition-colors duration-300 motion-reduce:transition-none"
+        className="flex min-h-40 flex-col justify-between border-[3px] border-nb-ink p-5 shadow-[4px_4px_0_0_var(--nb-shadow)] transition-colors duration-300 motion-reduce:transition-none"
         style={{ backgroundColor: hex, color: ink }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs font-bold">

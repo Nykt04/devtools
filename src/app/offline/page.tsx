@@ -12,7 +12,7 @@ export default function OfflinePage() {
   return (
     <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-16 text-center">
       <div className="nb-card w-full space-y-5 p-8">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center border-[3px] border-nb-ink bg-nb-accent text-black">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center border-[3px] border-nb-ink bg-nb-accent text-nb-accent-ink">
           <WifiOff className="h-7 w-7" aria-hidden="true" />
         </div>
 

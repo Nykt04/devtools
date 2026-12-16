@@ -72,7 +72,7 @@ export function FileDrop({
           handleSelected(e.dataTransfer.files);
         }}
         className={`border-[3px] border-dashed border-nb-ink p-7 text-center transition-colors ${
-          dragging ? 'bg-nb-accent text-black' : 'bg-nb-bg'
+          dragging ? 'bg-nb-accent text-nb-accent-ink' : 'bg-nb-bg'
         }`}
       >
         <input
@@ -87,16 +87,16 @@ export function FileDrop({
             e.target.value = '';
           }}
         />
-        <div className="nb-tile mx-auto mb-3 h-10 w-10 bg-nb-accent text-black">
+        <div className="nb-tile mx-auto mb-3 h-10 w-10 bg-nb-accent text-nb-accent-ink">
           <Upload className="h-5 w-5" />
         </div>
-        <p className={`text-sm font-bold ${dragging ? 'text-black' : 'text-nb-ink'}`}>
+        <p className={`text-sm font-bold ${dragging ? 'text-nb-accent-ink' : 'text-nb-ink'}`}>
           {label ??
             (allowMultiple
               ? 'Drag & drop files here, or click to browse'
               : 'Drag & drop a file here, or click to browse')}
         </p>
-        <p className={`mt-1 text-xs font-medium ${dragging ? 'text-black' : 'text-nb-muted'}`}>
+        <p className={`mt-1 text-xs font-medium ${dragging ? 'text-nb-accent-ink' : 'text-nb-muted'}`}>
           Recommended up to {tool.maxRecommendedMB.warn} MB (max {tool.maxRecommendedMB.block} MB)
         </p>
         <button

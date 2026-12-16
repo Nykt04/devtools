@@ -524,7 +524,7 @@ export default function UnlockPdfTool() {
                   : `${unlockedItems.length} PDFs unlocked successfully`}
               </h2>
             </div>
-            <span className="nb-tag !bg-nb-accent font-mono !text-black">
+            <span className="nb-tag !bg-nb-accent font-mono !text-nb-accent-ink">
               PASSWORD REMOVED
             </span>
           </div>
@@ -633,7 +633,7 @@ export default function UnlockPdfTool() {
             addFiles(e.dataTransfer.files);
           }}
           className={`border-[3px] border-dashed border-nb-ink p-7 text-center transition-colors ${
-            dragging ? 'bg-nb-accent text-black' : 'bg-nb-bg'
+            dragging ? 'bg-nb-accent text-nb-accent-ink' : 'bg-nb-bg'
           }`}
         >
           <input
@@ -648,13 +648,13 @@ export default function UnlockPdfTool() {
               e.target.value = '';
             }}
           />
-          <div className="nb-tile mx-auto mb-3 h-10 w-10 bg-nb-accent text-black">
+          <div className="nb-tile mx-auto mb-3 h-10 w-10 bg-nb-accent text-nb-accent-ink">
             <Upload className="h-5 w-5" />
           </div>
-          <p className={`text-sm font-bold ${dragging ? 'text-black' : 'text-nb-ink'}`}>
+          <p className={`text-sm font-bold ${dragging ? 'text-nb-accent-ink' : 'text-nb-ink'}`}>
             Drag &amp; drop password-protected PDF files here, or click to browse
           </p>
-          <p className={`mt-1 text-xs font-medium ${dragging ? 'text-black' : 'text-nb-muted'}`}>
+          <p className={`mt-1 text-xs font-medium ${dragging ? 'text-nb-accent-ink' : 'text-nb-muted'}`}>
             PDF files only • Up to {MAX_UNLOCK_PDF_MB} MB per file
           </p>
           <button
@@ -730,7 +730,7 @@ export default function UnlockPdfTool() {
                       disabled={running}
                       aria-label={showSharedPassword ? 'Hide shared password' : 'Show shared password'}
                       aria-pressed={showSharedPassword}
-                      className="border-[3px] border-nb-ink bg-nb-surface px-3 text-nb-ink hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent disabled:opacity-50"
+                      className="border-[3px] border-nb-ink bg-nb-surface px-3 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent disabled:opacity-50"
                     >
                       {showSharedPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -750,7 +750,7 @@ export default function UnlockPdfTool() {
               return (
                 <li
                   key={item.id}
-                  className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[3px_3px_0_0_var(--nb-ink)]"
+                  className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[3px_3px_0_0_var(--nb-shadow)]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
@@ -776,7 +776,7 @@ export default function UnlockPdfTool() {
                           </span>
                         )}
                         {item.status === 'owner-only' && (
-                          <span className="nb-tag !bg-nb-accent !text-black">
+                          <span className="nb-tag !bg-nb-accent !text-nb-accent-ink">
                             <LockOpen className="h-3.5 w-3.5" />
                             Restrictions only — no password needed
                           </span>
@@ -794,7 +794,7 @@ export default function UnlockPdfTool() {
                           </span>
                         )}
                         {item.status === 'unlocked' && (
-                          <span className="nb-tag !bg-nb-accent !text-black">
+                          <span className="nb-tag !bg-nb-accent !text-nb-accent-ink">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Unlocked
                           </span>
@@ -849,7 +849,7 @@ export default function UnlockPdfTool() {
                               : `Show password for ${item.file.name}`
                           }
                           aria-pressed={item.showPassword}
-                          className="border-[3px] border-nb-ink bg-nb-surface px-3 text-nb-ink hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent disabled:opacity-50"
+                          className="border-[3px] border-nb-ink bg-nb-surface px-3 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent disabled:opacity-50"
                         >
                           {item.showPassword ? (
                             <EyeOff className="h-4 w-4" />
@@ -890,7 +890,7 @@ export default function UnlockPdfTool() {
                     : 'Unlocking PDF...'}
                   {progress.total > 1 ? ` (${progress.index}/${progress.total})` : ''}
                 </span>
-                <span className="nb-tag !bg-nb-accent font-mono !text-black">
+                <span className="nb-tag !bg-nb-accent font-mono !text-nb-accent-ink">
                   {progress.phase === 'uploading'
                     ? `${progress.uploadPercent}%`
                     : 'DECRYPTING'}

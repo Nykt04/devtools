@@ -140,12 +140,12 @@ function loadInitialState(): SavedContrastSettings {
 
 function badgeClassForLevel(level: WcagLevel): string {
   if (level === 'AAA' || level === 'AA') {
-    return 'border-2 border-nb-ink bg-emerald-700 text-white dark:bg-emerald-400 dark:text-black';
+    return 'border-2 border-nb-ink bg-nb-success text-nb-success-ink';
   }
   if (level === 'AA Large') {
-    return 'border-2 border-nb-ink bg-amber-300 text-black';
+    return 'border-2 border-nb-ink bg-nb-bg text-nb-ink';
   }
-  return 'border-2 border-nb-ink bg-rose-700 text-white dark:bg-rose-400 dark:text-black';
+  return 'border-2 border-nb-ink bg-nb-destructive text-nb-destructive-ink';
 }
 
 function CompactWcagBadge({ level }: { level: WcagLevel }) {
@@ -226,8 +226,8 @@ function ColorInputCard({
           aria-label={locked ? `Unlock ${title.toLowerCase()}` : `Lock ${title.toLowerCase()}`}
           className={`inline-flex cursor-pointer items-center gap-1 border-2 border-nb-ink px-2 py-0.5 text-xs font-extrabold transition-colors focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent ${
             locked
-              ? 'bg-nb-accent text-black'
-              : 'bg-nb-surface text-nb-ink hover:bg-nb-accent hover:text-black'
+              ? 'bg-nb-accent text-nb-accent-ink'
+              : 'bg-nb-surface text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink'
           }`}
         >
           {locked ? (
@@ -284,7 +284,7 @@ function ColorInputCard({
         <p
           id={errorId}
           role="alert"
-          className="border-2 border-nb-ink bg-rose-700 px-2.5 py-1 text-xs font-bold text-white dark:bg-rose-400 dark:text-black"
+          className="border-2 border-nb-ink bg-nb-destructive px-2.5 py-1 text-xs font-bold text-nb-destructive-ink"
         >
           {error}
         </p>
@@ -772,8 +772,8 @@ export default function ContrastCheckerDesignTool() {
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[11px] font-black uppercase ${
                   check.pass
-                    ? 'border-2 border-nb-ink bg-emerald-700 text-white dark:bg-emerald-400 dark:text-black'
-                    : 'border-2 border-nb-ink bg-rose-700 text-white dark:bg-rose-400 dark:text-black'
+                    ? 'border-2 border-nb-ink bg-nb-success text-nb-success-ink'
+                    : 'border-2 border-nb-ink bg-nb-destructive text-nb-destructive-ink'
                 }`}
               >
                 {check.pass ? (
@@ -866,7 +866,7 @@ export default function ContrastCheckerDesignTool() {
       </div>
 
       <div
-        className="min-w-0 space-y-4 border-[3px] border-nb-ink p-5 shadow-[4px_4px_0_0_var(--nb-ink)] transition-colors duration-300 motion-reduce:transition-none sm:p-6"
+        className="min-w-0 space-y-4 border-[3px] border-nb-ink p-5 shadow-[4px_4px_0_0_var(--nb-shadow)] transition-colors duration-300 motion-reduce:transition-none sm:p-6"
         style={{ backgroundColor: bg, color: fg }}
       >
         <div className="space-y-1.5">
@@ -977,7 +977,7 @@ export default function ContrastCheckerDesignTool() {
             return (
               <div
                 key={swatch.id}
-                className="flex min-w-0 flex-col overflow-hidden border-[3px] border-nb-ink bg-nb-surface shadow-[3px_3px_0_0_var(--nb-ink)]"
+                className="flex min-w-0 flex-col overflow-hidden border-[3px] border-nb-ink bg-nb-surface shadow-[3px_3px_0_0_var(--nb-shadow)]"
               >
                 <div
                   className="flex items-start justify-between gap-2 border-b-[3px] border-nb-ink p-3 transition-colors duration-300 motion-reduce:transition-none"
@@ -1043,14 +1043,14 @@ export default function ContrastCheckerDesignTool() {
                     <button
                       type="button"
                       onClick={() => applyFgImmediate(swatch.hex)}
-                      className="cursor-pointer border-2 border-nb-ink bg-nb-bg px-2 py-1 text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+                      className="cursor-pointer border-2 border-nb-ink bg-nb-bg px-2 py-1 text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
                     >
                       Use as text
                     </button>
                     <button
                       type="button"
                       onClick={() => applyBgImmediate(swatch.hex)}
-                      className="cursor-pointer border-2 border-nb-ink bg-nb-bg px-2 py-1 text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-black focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+                      className="cursor-pointer border-2 border-nb-ink bg-nb-bg px-2 py-1 text-[11px] font-extrabold text-nb-ink transition-colors hover:bg-nb-accent hover:text-nb-accent-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
                     >
                       Use as background
                     </button>
@@ -1100,7 +1100,7 @@ export default function ContrastCheckerDesignTool() {
                   type="button"
                   onClick={() => handleRestoreHistory(entry)}
                   aria-label={`Restore foreground ${entry.fg} on background ${entry.bg}, contrast ${entry.ratio.toFixed(2)} to 1 (${entryLevel})`}
-                  className="inline-flex cursor-pointer items-center gap-2 border-2 border-nb-ink bg-nb-bg p-1.5 pr-2.5 text-left transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_0_var(--nb-ink)] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+                  className="inline-flex cursor-pointer items-center gap-2 border-2 border-nb-ink bg-nb-bg p-1.5 pr-2.5 text-left transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_0_var(--nb-shadow)] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
                 >
                   <span
                     className="flex h-7 w-9 shrink-0 items-center justify-center border-2 border-nb-ink font-mono text-xs font-black"

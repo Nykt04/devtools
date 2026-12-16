@@ -108,7 +108,7 @@ export default function PdfMergeTool() {
             {files.map((file, idx) => (
               <li
                 key={`${file.name}-${idx}`}
-                className="flex items-center justify-between gap-3 border-[3px] border-nb-ink bg-nb-surface px-4 py-2.5 text-sm shadow-[3px_3px_0_0_var(--nb-ink)]"
+                className="flex items-center justify-between gap-3 border-[3px] border-nb-ink bg-nb-surface px-4 py-2.5 text-sm shadow-[3px_3px_0_0_var(--nb-shadow)]"
               >
                 <div className="min-w-0 flex-1">
                   <span
@@ -130,7 +130,7 @@ export default function PdfMergeTool() {
                     onClick={() => moveFile(idx, -1)}
                     disabled={running || idx === 0}
                     aria-label={`Move ${file.name} up`}
-                    className="border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-accent hover:text-black disabled:opacity-30"
+                    className="border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink disabled:opacity-30"
                   >
                     <ArrowUp className="h-4 w-4" />
                   </button>
@@ -139,7 +139,7 @@ export default function PdfMergeTool() {
                     onClick={() => moveFile(idx, 1)}
                     disabled={running || idx === files.length - 1}
                     aria-label={`Move ${file.name} down`}
-                    className="border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-accent hover:text-black disabled:opacity-30"
+                    className="border-2 border-nb-ink bg-nb-surface p-1.5 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink disabled:opacity-30"
                   >
                     <ArrowDown className="h-4 w-4" />
                   </button>

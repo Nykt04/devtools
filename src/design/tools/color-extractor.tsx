@@ -299,7 +299,7 @@ export default function ColorExtractorTool() {
       {error && (
         <p
           role="alert"
-          className="border-2 border-nb-ink bg-rose-700 px-3 py-2 text-xs font-bold text-white dark:bg-rose-400 dark:text-black"
+          className="border-2 border-nb-ink bg-nb-destructive px-3 py-2 text-xs font-bold text-nb-destructive-ink"
         >
           {error}
         </p>
@@ -344,7 +344,7 @@ export default function ColorExtractorTool() {
       </h2>
 
       {artwork ? (
-        <div className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[4px_4px_0_0_var(--nb-ink)]">
+        <div className="space-y-3 border-[3px] border-nb-ink bg-nb-surface p-4 shadow-[4px_4px_0_0_var(--nb-shadow)]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={artwork.previewUrl}

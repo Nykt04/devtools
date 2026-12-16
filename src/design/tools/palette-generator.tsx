@@ -248,7 +248,7 @@ export default function PaletteGeneratorTool() {
           <p
             id={errorId}
             role="alert"
-            className="border-2 border-nb-ink bg-rose-700 px-2.5 py-1 text-xs font-bold text-white dark:bg-rose-400 dark:text-black"
+            className="border-2 border-nb-ink bg-nb-destructive px-2.5 py-1 text-xs font-bold text-nb-destructive-ink"
           >
             {hexError}
           </p>
@@ -270,14 +270,14 @@ export default function PaletteGeneratorTool() {
                 aria-pressed={active}
                 className={`cursor-pointer border-2 border-nb-ink p-2.5 text-left transition-colors focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent ${
                   active
-                    ? 'bg-nb-accent text-black shadow-[2px_2px_0_0_var(--nb-ink)]'
+                    ? 'bg-nb-accent text-nb-accent-ink shadow-[2px_2px_0_0_var(--nb-shadow)]'
                     : 'bg-nb-surface text-nb-ink hover:bg-nb-bg'
                 }`}
               >
                 <span className="block text-xs font-black uppercase">{item.label}</span>
                 <span
                   className={`mt-0.5 block text-[11px] font-semibold ${
-                    active ? 'text-black/80' : 'text-nb-muted'
+                    active ? 'text-nb-accent-ink/85' : 'text-nb-muted'
                   }`}
                 >
                   {item.hint}
@@ -309,7 +309,7 @@ export default function PaletteGeneratorTool() {
               type="button"
               onClick={() => void handleCopySwatch(swatch)}
               aria-label={`Copy ${swatch.label} ${swatch.hex}`}
-              className="flex min-h-24 cursor-pointer flex-col justify-between border-[3px] border-nb-ink p-2.5 text-left shadow-[3px_3px_0_0_var(--nb-ink)] transition-colors duration-300 hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent motion-reduce:transition-none sm:min-h-36"
+              className="flex min-h-24 cursor-pointer flex-col justify-between border-[3px] border-nb-ink p-2.5 text-left shadow-[3px_3px_0_0_var(--nb-shadow)] transition-colors duration-300 hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-nb-accent motion-reduce:transition-none sm:min-h-36"
               style={{ backgroundColor: swatch.hex, color: ink }}
             >
               <div className="flex items-center justify-between gap-1">

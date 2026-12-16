@@ -1,7 +1,10 @@
 import type { MetadataRoute } from 'next';
 import { BRAND } from '@/lib/brand';
+import { DEFAULT_COLOR_THEME, getColorTheme } from '@/lib/themes';
 
 export default function manifest(): MetadataRoute.Manifest {
+  const defaultTheme = getColorTheme(DEFAULT_COLOR_THEME);
+
   return {
     id: '/',
     name: BRAND.name,
@@ -10,8 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#FFF8E7',
-    theme_color: '#FF5500',
+    background_color: defaultTheme.light.bg,
+    theme_color: defaultTheme.light.themeColor,
     icons: [
       {
         src: '/icons/icon-192.png',

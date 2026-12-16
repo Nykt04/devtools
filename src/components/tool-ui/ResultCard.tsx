@@ -46,7 +46,7 @@ export function ResultCard({
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {result.engineLabel && (
-            <span className="nb-tag !bg-nb-accent font-mono !text-black">{result.engineLabel}</span>
+            <span className="nb-tag !bg-nb-accent font-mono !text-nb-accent-ink">{result.engineLabel}</span>
           )}
           <span className="nb-tag bg-nb-surface font-mono">
             {formatBytes(result.originalBytes)} → {formatBytes(result.outputBytes)}

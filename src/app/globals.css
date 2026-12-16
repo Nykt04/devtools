@@ -1,31 +1,189 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme='default'] {
   --nb-bg: #FFF8E7;
   --nb-surface: #FFFFFF;
   --nb-ink: #000000;
   --nb-muted: #404040;
+  --nb-border: #000000;
   --nb-accent: #FF5500;
+  --nb-accent-ink: #000000;
+  --nb-ring: #FF5500;
   --nb-invert-bg: #000000;
   --nb-invert-ink: #FFFFFF;
+  --nb-shadow: #000000;
+  --nb-destructive: #B91C1C;
+  --nb-destructive-ink: #FFFFFF;
+  --nb-success: #157A4A;
+  --nb-success-ink: #FFFFFF;
+  --nb-logo-cube-right: #FFF8E7;
   --nb-scrollbar-thumb: rgba(0, 0, 0, 0.28);
   --nb-scrollbar-thumb-hover: rgba(0, 0, 0, 0.52);
   --nb-scroll-fade: rgba(0, 0, 0, 0.14);
   --nb-scroll-shadow: rgba(0, 0, 0, 0.22);
 }
 
-html.dark {
-  --nb-bg: #111111;
-  --nb-surface: #1C1C1C;
-  --nb-ink: #FFF8E7;
-  --nb-muted: #D4CFC4;
-  --nb-accent: #FF5500;
-  --nb-invert-bg: #FFF8E7;
-  --nb-invert-ink: #111111;
-  --nb-scrollbar-thumb: rgba(255, 248, 231, 0.28);
-  --nb-scrollbar-thumb-hover: rgba(255, 248, 231, 0.52);
-  --nb-scroll-fade: rgba(0, 0, 0, 0.55);
-  --nb-scroll-shadow: rgba(0, 0, 0, 0.65);
+:root.dark,
+:root[data-theme='default'].dark {
+  --nb-bg: #2D2B29;
+  --nb-surface: #383532;
+  --nb-ink: #CFC9BE;
+  --nb-muted: #B6AFA4;
+  --nb-border: #888279;
+  --nb-accent: #E88354;
+  --nb-accent-ink: #241F1C;
+  --nb-ring: #E88354;
+  --nb-invert-bg: #CFC9BE;
+  --nb-invert-ink: #2D2B29;
+  --nb-shadow: #1E1C1A;
+  --nb-destructive: #F08A8A;
+  --nb-destructive-ink: #261818;
+  --nb-success: #84DBA9;
+  --nb-success-ink: #1B2A22;
+  --nb-logo-cube-right: #FFF8E7;
+  --nb-scrollbar-thumb: rgba(207, 201, 190, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(207, 201, 190, 0.52);
+  --nb-scroll-fade: rgba(22, 20, 18, 0.36);
+  --nb-scroll-shadow: rgba(22, 20, 18, 0.48);
+}
+
+:root[data-theme='youtube'] {
+  --nb-bg: #F9F9F9;
+  --nb-surface: #FFFFFF;
+  --nb-ink: #0F0F0F;
+  --nb-muted: #606060;
+  --nb-border: #0F0F0F;
+  --nb-accent: #CC0000;
+  --nb-accent-ink: #FFFFFF;
+  --nb-ring: #CC0000;
+  --nb-invert-bg: #0F0F0F;
+  --nb-invert-ink: #FFFFFF;
+  --nb-shadow: #0F0F0F;
+  --nb-destructive: #B91C1C;
+  --nb-destructive-ink: #FFFFFF;
+  --nb-success: #157A4A;
+  --nb-success-ink: #FFFFFF;
+  --nb-logo-cube-right: #E5E5E5;
+  --nb-scrollbar-thumb: rgba(15, 15, 15, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(15, 15, 15, 0.52);
+  --nb-scroll-fade: rgba(15, 15, 15, 0.14);
+  --nb-scroll-shadow: rgba(15, 15, 15, 0.22);
+}
+
+:root[data-theme='youtube'].dark {
+  --nb-bg: #2B2B30;
+  --nb-surface: #36363D;
+  --nb-ink: #CCCED6;
+  --nb-muted: #B2B4C2;
+  --nb-border: #828494;
+  --nb-accent: #F27E7E;
+  --nb-accent-ink: #241B1C;
+  --nb-ring: #F27E7E;
+  --nb-invert-bg: #CCCED6;
+  --nb-invert-ink: #2B2B30;
+  --nb-shadow: #1B1B20;
+  --nb-destructive: #F28B82;
+  --nb-destructive-ink: #241818;
+  --nb-success: #84DBA9;
+  --nb-success-ink: #1B2A22;
+  --nb-logo-cube-right: #E5E5E5;
+  --nb-scrollbar-thumb: rgba(204, 206, 214, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(204, 206, 214, 0.52);
+  --nb-scroll-fade: rgba(18, 18, 22, 0.38);
+  --nb-scroll-shadow: rgba(18, 18, 22, 0.5);
+}
+
+:root[data-theme='kathea'] {
+  --nb-bg: #FFF1F7;
+  --nb-surface: #FFF9FC;
+  --nb-ink: #471029;
+  --nb-muted: #7A3152;
+  --nb-border: #471029;
+  --nb-accent: #B43165;
+  --nb-accent-ink: #FFFFFF;
+  --nb-ring: #B43165;
+  --nb-invert-bg: #591434;
+  --nb-invert-ink: #FFF1F7;
+  --nb-shadow: #471029;
+  --nb-destructive: #9E1B32;
+  --nb-destructive-ink: #FFFFFF;
+  --nb-success: #B43165;
+  --nb-success-ink: #FFFFFF;
+  --nb-logo-cube-right: #F7A8CB;
+  --nb-scrollbar-thumb: rgba(71, 16, 41, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(71, 16, 41, 0.52);
+  --nb-scroll-fade: rgba(71, 16, 41, 0.14);
+  --nb-scroll-shadow: rgba(71, 16, 41, 0.22);
+}
+
+:root[data-theme='kathea'].dark {
+  --nb-bg: #362931;
+  --nb-surface: #42333C;
+  --nb-ink: #E2CBD7;
+  --nb-muted: #CBAAC0;
+  --nb-border: #9C7D91;
+  --nb-accent: #F297C0;
+  --nb-accent-ink: #2B1D25;
+  --nb-ring: #F297C0;
+  --nb-invert-bg: #E2CBD7;
+  --nb-invert-ink: #362931;
+  --nb-shadow: #241A20;
+  --nb-destructive: #F08A9B;
+  --nb-destructive-ink: #2B181C;
+  --nb-success: #F297C0;
+  --nb-success-ink: #2B1D25;
+  --nb-logo-cube-right: #F7A8CB;
+  --nb-scrollbar-thumb: rgba(226, 203, 215, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(226, 203, 215, 0.52);
+  --nb-scroll-fade: rgba(28, 20, 25, 0.38);
+  --nb-scroll-shadow: rgba(28, 20, 25, 0.5);
+}
+
+:root[data-theme='green'] {
+  --nb-bg: #ECF7EF;
+  --nb-surface: #F7FCF8;
+  --nb-ink: #103522;
+  --nb-muted: #2D5E43;
+  --nb-border: #103522;
+  --nb-accent: #157A4A;
+  --nb-accent-ink: #FFFFFF;
+  --nb-ring: #157A4A;
+  --nb-invert-bg: #12422B;
+  --nb-invert-ink: #ECF7EF;
+  --nb-shadow: #103522;
+  --nb-destructive: #9A3412;
+  --nb-destructive-ink: #FFFFFF;
+  --nb-success: #157A4A;
+  --nb-success-ink: #FFFFFF;
+  --nb-logo-cube-right: #86EFAC;
+  --nb-scrollbar-thumb: rgba(16, 53, 34, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(16, 53, 34, 0.52);
+  --nb-scroll-fade: rgba(16, 53, 34, 0.14);
+  --nb-scroll-shadow: rgba(16, 53, 34, 0.22);
+}
+
+:root[data-theme='green'].dark {
+  --nb-bg: #28352E;
+  --nb-surface: #33433B;
+  --nb-ink: #C9DDD1;
+  --nb-muted: #AEC7B8;
+  --nb-border: #769685;
+  --nb-accent: #84DBA9;
+  --nb-accent-ink: #1B2A22;
+  --nb-ring: #84DBA9;
+  --nb-invert-bg: #C9DDD1;
+  --nb-invert-ink: #28352E;
+  --nb-shadow: #19231E;
+  --nb-destructive: #F0A47A;
+  --nb-destructive-ink: #241914;
+  --nb-success: #84DBA9;
+  --nb-success-ink: #1B2A22;
+  --nb-logo-cube-right: #86EFAC;
+  --nb-scrollbar-thumb: rgba(201, 221, 209, 0.28);
+  --nb-scrollbar-thumb-hover: rgba(201, 221, 209, 0.52);
+  --nb-scroll-fade: rgba(18, 27, 22, 0.38);
+  --nb-scroll-shadow: rgba(18, 27, 22, 0.5);
 }
 
 @theme inline {
@@ -33,11 +191,43 @@ html.dark {
   --color-nb-surface: var(--nb-surface);
   --color-nb-ink: var(--nb-ink);
   --color-nb-muted: var(--nb-muted);
+  --color-nb-border: var(--nb-border);
   --color-nb-accent: var(--nb-accent);
+  --color-nb-accent-ink: var(--nb-accent-ink);
+  --color-nb-ring: var(--nb-ring);
   --color-nb-invert-bg: var(--nb-invert-bg);
   --color-nb-invert-ink: var(--nb-invert-ink);
+  --color-nb-destructive: var(--nb-destructive);
+  --color-nb-destructive-ink: var(--nb-destructive-ink);
+  --color-nb-success: var(--nb-success);
+  --color-nb-success-ink: var(--nb-success-ink);
   --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html.dark .border-nb-ink {
+  border-color: var(--nb-border);
+}
+
+html.dark .border-t-nb-ink {
+  border-top-color: var(--nb-border);
+}
+
+html.dark .border-b-nb-ink {
+  border-bottom-color: var(--nb-border);
+}
+
+html.dark .border-l-nb-ink {
+  border-left-color: var(--nb-border);
+}
+
+html.dark .border-r-nb-ink {
+  border-right-color: var(--nb-border);
+}
+
+::selection {
+  background-color: var(--nb-accent);
+  color: var(--nb-accent-ink);
 }
 
 html,
@@ -52,9 +242,9 @@ body {
 @layer components {
   .nb-card {
     background-color: var(--nb-surface);
-    border: 3px solid var(--nb-ink);
+    border: 3px solid var(--nb-border);
     border-radius: 0;
-    box-shadow: 4px 4px 0 0 var(--nb-ink);
+    box-shadow: 4px 4px 0 0 var(--nb-shadow);
     max-width: 100%;
   }
 
@@ -64,12 +254,12 @@ body {
 
   .nb-card-hover:hover {
     transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 0 var(--nb-ink);
+    box-shadow: 6px 6px 0 0 var(--nb-shadow);
   }
 
   .nb-card-hover:active {
     transform: translate(2px, 2px);
-    box-shadow: 0 0 0 0 var(--nb-ink);
+    box-shadow: 0 0 0 0 var(--nb-shadow);
   }
 
   .nb-btn {
@@ -77,9 +267,9 @@ body {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border: 3px solid var(--nb-ink);
+    border: 3px solid var(--nb-border);
     border-radius: 0;
-    box-shadow: 4px 4px 0 0 var(--nb-ink);
+    box-shadow: 4px 4px 0 0 var(--nb-shadow);
     font-weight: 700;
     padding: 0.6rem 1.1rem;
     cursor: pointer;
@@ -88,12 +278,12 @@ body {
 
   .nb-btn:hover:not(:disabled) {
     transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 0 var(--nb-ink);
+    box-shadow: 6px 6px 0 0 var(--nb-shadow);
   }
 
   .nb-btn:active:not(:disabled) {
     transform: translate(2px, 2px);
-    box-shadow: 0 0 0 0 var(--nb-ink);
+    box-shadow: 0 0 0 0 var(--nb-shadow);
   }
 
   .nb-btn:disabled {
@@ -102,13 +292,13 @@ body {
   }
 
   .nb-btn:focus-visible {
-    outline: 3px solid var(--nb-accent);
+    outline: 3px solid var(--nb-ring);
     outline-offset: 2px;
   }
 
   .nb-btn-primary {
     background-color: var(--nb-accent);
-    color: #000000;
+    color: var(--nb-accent-ink);
   }
 
   .nb-btn-secondary {
@@ -124,7 +314,7 @@ body {
   .nb-input {
     background-color: var(--nb-surface);
     color: var(--nb-ink);
-    border: 3px solid var(--nb-ink);
+    border: 3px solid var(--nb-border);
     border-radius: 0;
     padding: 0.5rem 0.75rem;
     font-weight: 600;
@@ -134,14 +324,14 @@ body {
   }
 
   .nb-input:focus {
-    box-shadow: 4px 4px 0 0 var(--nb-ink);
+    box-shadow: 4px 4px 0 0 var(--nb-shadow);
   }
 
   .nb-tag {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    border: 2px solid var(--nb-ink);
+    border: 2px solid var(--nb-border);
     border-radius: 0;
     background-color: var(--nb-surface);
     color: var(--nb-ink);
@@ -156,21 +346,21 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 3px solid var(--nb-ink);
+    border: 3px solid var(--nb-border);
     border-radius: 0;
   }
 
   .nb-alert-warn {
-    border: 3px solid var(--nb-ink);
+    border: 3px solid var(--nb-border);
     border-left: 8px solid var(--nb-accent);
     border-radius: 0;
     background-color: var(--nb-bg);
     color: var(--nb-ink);
-    box-shadow: 4px 4px 0 0 var(--nb-ink);
+    box-shadow: 4px 4px 0 0 var(--nb-shadow);
   }
 
   .nb-alert-error {
-    border: 3px solid var(--nb-ink);
+    border: 3px solid var(--nb-border);
     border-left: 8px solid var(--nb-accent);
     border-radius: 0;
     background-color: var(--nb-invert-bg);
@@ -187,8 +377,8 @@ body {
     height: 85vh;
     max-height: 85vh;
     background-color: var(--nb-surface);
-    border-top: 3px solid var(--nb-ink);
-    box-shadow: 0 -4px 0 0 var(--nb-ink);
+    border-top: 3px solid var(--nb-border);
+    box-shadow: 0 -4px 0 0 var(--nb-shadow);
   }
 
   /* Use @supports so Tailwind v4 / Lightning CSS preserves both the vh fallback and svh override */
@@ -205,8 +395,8 @@ body {
       height: 100vh;
       max-height: 100vh;
       border-top: 0;
-      border-left: 3px solid var(--nb-ink);
-      box-shadow: -4px 0 0 0 var(--nb-ink);
+      border-left: 3px solid var(--nb-border);
+      box-shadow: -4px 0 0 0 var(--nb-shadow);
     }
 
     @supports (height: 100svh) {
@@ -234,7 +424,7 @@ body {
   .utilities-whats-new {
     flex: 0 0 auto;
     background-color: var(--nb-bg);
-    border-top: 3px solid var(--nb-ink);
+    border-top: 3px solid var(--nb-border);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     transition: opacity 160ms ease, transform 160ms ease;
   }
@@ -276,11 +466,11 @@ body {
     left: 0.75rem;
     right: 0.75rem;
     z-index: 20;
-    border: 3px solid var(--nb-ink);
+    border: 3px solid var(--nb-border);
     padding-bottom: 0;
     background-color: var(--nb-surface);
     box-shadow:
-      4px 4px 0 0 var(--nb-ink),
+      4px 4px 0 0 var(--nb-shadow),
       0 -8px 20px -6px var(--nb-scroll-shadow);
   }
 
@@ -294,7 +484,7 @@ body {
   }
 
   .utilities-list-scroll:focus-visible {
-    outline: 3px solid var(--nb-accent);
+    outline: 3px solid var(--nb-ring);
     outline-offset: -3px;
   }
 
@@ -330,7 +520,7 @@ body {
   }
 
   .utilities-list-heading[data-scrolled='true'] {
-    border-bottom-color: var(--nb-ink);
+    border-bottom-color: var(--nb-border);
     box-shadow: 0 4px 10px -4px var(--nb-scroll-shadow);
   }
 
@@ -390,11 +580,11 @@ body {
   0%,
   100% {
     transform: translateY(0);
-    box-shadow: 3px 3px 0 0 var(--nb-ink);
+    box-shadow: 3px 3px 0 0 var(--nb-shadow);
   }
   50% {
     transform: translateY(-10px);
-    box-shadow: 3px 10px 0 0 var(--nb-ink);
+    box-shadow: 3px 10px 0 0 var(--nb-shadow);
   }
 }
 

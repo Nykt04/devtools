@@ -1,10 +1,11 @@
-export const APP_VERSION = '1.5.2';
+export const APP_VERSION = '1.6.0';
 export const RELEASE_DATE = '2026-12-16';
-export const RELEASE_TITLE = 'Full Offline Support Across All Tools & Design Toolkit';
+export const RELEASE_TITLE = 'Multi-Theme System, Softer Dark Mode & UI Polish';
 export const RELEASE_STORAGE_KEY = 'devtools:seen-version';
 
 export const RELEASE_NOTES: string[] = [
-  'Precached all 28 app routes (/design, all 5 Design Toolkit tools, all 21 utility tools, /, and /offline) so tapping any feature offline opens the tool directly instead of falling back to the home upload screen',
-  'Bumped service worker caches to v3, normalized trailing slashes on offline navigations, and fixed Background Remover AI model caching for staticimgly.com',
-  'Routed Visual-mode PDF-to-Word and PDF-to-HTML through openPdfDocument so self-hosted /pdfjs/ assets work offline across every PDF converter, with expanded offline Playwright E2E coverage',
+  'Added 4 standalone color themes (Default, YouTube, Kathea Theme, and Green Theme) with independent Light, Dark, and System modes plus pre-paint PWA theme-color sync',
+  'Tuned all dark mode palettes for lower eye strain with WCAG AA contrast and softer borders and shadows',
+  'Centralized status and syntax colors into semantic design tokens with zero cross-theme color bleed',
+  'Aligned all navbar buttons optically to uniform 40px height, refined the Ctrl+K command palette to highlight tool names, and cleaned up the home hero',
 ];

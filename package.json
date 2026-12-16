@@ -1,6 +1,6 @@
 {
   "name": "devtools",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "private": true,
   "scripts": {
     "postinstall": "node scripts/copy-pdf-assets.mjs",

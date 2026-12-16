@@ -836,7 +836,7 @@ export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: stri
                           {queuedFile.name}
                         </span>
                         {fmtInfo && (
-                          <span className="nb-tag shrink-0 !bg-nb-accent font-mono text-[11px] !text-black">
+                          <span className="nb-tag shrink-0 !bg-nb-accent font-mono text-[11px] !text-nb-accent-ink">
                             {fmtInfo.label}
                           </span>
                         )}
@@ -852,7 +852,7 @@ export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: stri
                         onClick={() => moveFile(idx, -1)}
                         disabled={running || idx === 0}
                         aria-label={`Move ${queuedFile.name} up`}
-                        className="border-2 border-nb-ink bg-nb-surface p-1 text-nb-ink hover:bg-nb-accent hover:text-black disabled:opacity-30"
+                        className="border-2 border-nb-ink bg-nb-surface p-1 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink disabled:opacity-30"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
@@ -861,7 +861,7 @@ export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: stri
                         onClick={() => moveFile(idx, 1)}
                         disabled={running || idx === files.length - 1}
                         aria-label={`Move ${queuedFile.name} down`}
-                        className="border-2 border-nb-ink bg-nb-surface p-1 text-nb-ink hover:bg-nb-accent hover:text-black disabled:opacity-30"
+                        className="border-2 border-nb-ink bg-nb-surface p-1 text-nb-ink hover:bg-nb-accent hover:text-nb-accent-ink disabled:opacity-30"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
@@ -947,7 +947,7 @@ export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: stri
                           }}
                           className={`flex min-w-0 flex-col items-start border-[3px] border-nb-ink px-3.5 py-2.5 text-left transition-colors disabled:opacity-50 ${
                             selected
-                              ? 'bg-nb-accent text-black shadow-[3px_3px_0_0_var(--nb-ink)]'
+                              ? 'bg-nb-accent text-nb-accent-ink shadow-[3px_3px_0_0_var(--nb-shadow)]'
                               : 'bg-nb-surface text-nb-ink hover:bg-nb-bg'
                           }`}
                         >
@@ -956,7 +956,7 @@ export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: stri
                           </span>
                           <span
                             className={`mt-0.5 w-full truncate text-xs font-medium ${
-                              selected ? 'text-black/80' : 'text-nb-muted'
+                              selected ? 'text-nb-accent-ink/85' : 'text-nb-muted'
                             }`}
                           >
                             {opt.shortDesc}
@@ -971,7 +971,7 @@ export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: stri
                   <div className="flex flex-wrap items-center justify-between gap-2 border-[3px] border-nb-ink bg-nb-bg px-3.5 py-2.5 text-xs">
                     <span className="font-extrabold uppercase tracking-wide text-nb-ink">
                       Output format:{' '}
-                      <span className="nb-tag ml-1 !bg-nb-accent font-mono !text-black">
+                      <span className="nb-tag ml-1 !bg-nb-accent font-mono !text-nb-accent-ink">
                         {activeTargetInfo.label}
                       </span>
                     </span>
@@ -1033,14 +1033,14 @@ export default function FileConverterTool({ slug = DEFAULT_SLUG }: { slug?: stri
                           onClick={() => setFidelityOverride(modeOpt.id)}
                           className={`flex min-w-0 flex-col items-start border-[3px] border-nb-ink px-3.5 py-2 text-left transition-colors disabled:opacity-50 ${
                             active
-                              ? 'bg-nb-accent text-black shadow-[3px_3px_0_0_var(--nb-ink)]'
+                              ? 'bg-nb-accent text-nb-accent-ink shadow-[3px_3px_0_0_var(--nb-shadow)]'
                               : 'bg-nb-surface text-nb-ink hover:bg-nb-bg'
                           }`}
                         >
                           <span className="text-xs font-black uppercase">{modeOpt.label}</span>
                           <span
                             className={`mt-0.5 w-full truncate text-xs font-medium ${
-                              active ? 'text-black/80' : 'text-nb-muted'
+                              active ? 'text-nb-accent-ink/85' : 'text-nb-muted'
                             }`}
                           >
                             {modeOpt.desc}
