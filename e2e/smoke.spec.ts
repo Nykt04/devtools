@@ -635,42 +635,49 @@ test('color theme picker switches between YouTube, Kathea Theme, Green Theme, an
 
   // All visible navbar buttons share the exact same height (40px) and top/bottom alignment
   const assertUniformNavbarButtonHeights = async () => {
-    const metrics = await page.evaluate(() => {
-      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('header button'));
-      const visible = buttons
-        .map((btn) => ({ btn, rect: btn.getBoundingClientRect() }))
-        .filter(({ rect }) => rect.width > 0 && rect.height > 0);
-      const kbdEl = document.querySelector<HTMLElement>('header button kbd');
-      const kbdRect = kbdEl?.getBoundingClientRect();
-      const kbdBtnRect = kbdEl?.closest('button')?.getBoundingClientRect();
-      return {
-        rects: visible.map(({ rect }) => ({
-          top: rect.top,
-          bottom: rect.bottom,
-          height: rect.height,
-        })),
-        kbd:
-          kbdRect && kbdBtnRect && kbdRect.width > 0 && kbdRect.height > 0
-            ? {
-                height: kbdRect.height,
-                centerDiff: Math.abs(
-                  kbdRect.top + kbdRect.height / 2 - (kbdBtnRect.top + kbdBtnRect.height / 2),
-                ),
-              }
-            : null,
-      };
-    });
-    expect(metrics.rects.length).toBeGreaterThanOrEqual(4);
-    const first = metrics.rects[0];
-    for (const r of metrics.rects) {
-      expect(Math.round(r.height)).toBe(40);
-      expect(Math.abs(r.top - first.top)).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(r.bottom - first.bottom)).toBeLessThanOrEqual(0.5);
-    }
-    if (metrics.kbd) {
-      expect(metrics.kbd.height).toBeLessThanOrEqual(22);
-      expect(metrics.kbd.centerDiff).toBeLessThanOrEqual(1);
-    }
+    await expect
+      .poll(async () => {
+        const metrics = await page.evaluate(() => {
+          const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('header button'));
+          const visible = buttons
+            .map((btn) => ({ btn, rect: btn.getBoundingClientRect() }))
+            .filter(({ rect }) => rect.width > 0 && rect.height > 0);
+          const kbdEl = document.querySelector<HTMLElement>('header button kbd');
+          const kbdRect = kbdEl?.getBoundingClientRect();
+          const kbdBtnRect = kbdEl?.closest('button')?.getBoundingClientRect();
+          return {
+            rects: visible.map(({ rect }) => ({
+              top: rect.top,
+              bottom: rect.bottom,
+              height: rect.height,
+            })),
+            kbd:
+              kbdRect && kbdBtnRect && kbdRect.width > 0 && kbdRect.height > 0
+                ? {
+                    height: kbdRect.height,
+                    centerDiff: Math.abs(
+                      kbdRect.top + kbdRect.height / 2 - (kbdBtnRect.top + kbdBtnRect.height / 2),
+                    ),
+                  }
+                : null,
+          };
+        });
+        if (metrics.rects.length < 4) return 'too-few-buttons';
+        const first = metrics.rects[0];
+        for (const r of metrics.rects) {
+          if (Math.round(r.height) !== 40) return `height:${r.height}`;
+          if (Math.abs(r.top - first.top) > 0.5) return `top-diff:${Math.abs(r.top - first.top)}`;
+          if (Math.abs(r.bottom - first.bottom) > 0.5) {
+            return `bottom-diff:${Math.abs(r.bottom - first.bottom)}`;
+          }
+        }
+        if (metrics.kbd) {
+          if (metrics.kbd.height > 22) return `kbd-height:${metrics.kbd.height}`;
+          if (metrics.kbd.centerDiff > 1) return `kbd-center:${metrics.kbd.centerDiff}`;
+        }
+        return 'ok';
+      })
+      .toBe('ok');
   };
   await assertUniformNavbarButtonHeights();
 
@@ -746,17 +753,50 @@ test('color theme picker switches between YouTube, Kathea Theme, Green Theme, an
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
   expect(await getMetaThemeColor()).toBe('#157A4A');
 
-  // Mobile 375px viewport: uniform navbar heights + open 4-theme & 3-mode popover produce zero horizontal overflow
-  await page.setViewportSize({ width: 375, height: 812 });
-  await assertUniformNavbarButtonHeights();
-  await page.getByRole('button', { name: 'Color theme' }).click();
-  await expect(page.getByRole('radiogroup', { name: 'Color theme options' })).toBeVisible();
-  const fitsWithPopoverOpen = await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
-  expect(fitsWithPopoverOpen).toBe(true);
+  // Theme popover stays completely inside viewport bounds (left, right, top, bottom) across narrow, tablet, and desktop screens
+  const assertPopoverFitsViewport = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.mouse.move(0, 0);
+    await assertUniformNavbarButtonHeights();
+    await page.getByRole('button', { name: 'Color theme' }).click();
+    const popover = page.locator('[data-theme-popover="true"]');
+    await expect(popover).toBeVisible();
+    const bounds = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-theme-popover="true"]');
+      const rect = el!.getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+      };
+    });
+    expect(bounds.left, `${width}x${height} popover left`).toBeGreaterThanOrEqual(4);
+    expect(bounds.right, `${width}x${height} popover right`).toBeLessThanOrEqual(
+      bounds.innerWidth - 4,
+    );
+    expect(bounds.top, `${width}x${height} popover top`).toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom, `${width}x${height} popover bottom`).toBeLessThanOrEqual(
+      bounds.innerHeight,
+    );
+    expect(bounds.scrollWidth, `${width}x${height} no horizontal scroll`).toBeLessThanOrEqual(
+      bounds.innerWidth,
+    );
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+  };
+
+  await assertPopoverFitsViewport(320, 568);
+  await assertPopoverFitsViewport(375, 812);
+  await assertPopoverFitsViewport(640, 800);
+  await assertPopoverFitsViewport(768, 1024);
+  await assertPopoverFitsViewport(1280, 720);
 
   // Switch back to Default
+  await page.getByRole('button', { name: 'Color theme' }).click();
   await page.getByRole('radio', { name: /Default/i }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
   expect(await getToken('--nb-accent')).toBe('#FF5500');

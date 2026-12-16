@@ -145,7 +145,7 @@ export function ThemePicker() {
         aria-label="Color theme"
         aria-expanded={open}
         aria-haspopup="true"
-        className="nb-btn nb-btn-secondary h-10 !px-2.5 !py-0 text-sm leading-none"
+        className="nb-btn nb-btn-secondary h-10 w-10 !p-0 text-sm leading-none sm:w-auto sm:!px-2.5"
       >
         <Palette className="h-4 w-4 shrink-0 text-nb-ink" aria-hidden="true" />
         <span
@@ -155,7 +155,10 @@ export function ThemePicker() {
       </button>
 
       {open && (
-        <div className="nb-card absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] p-2.5">
+        <div
+          data-theme-popover="true"
+          className="nb-card fixed inset-x-3 top-[4.5rem] z-50 mx-auto max-h-[calc(100vh-5.5rem)] w-auto max-w-72 overflow-y-auto p-2.5 sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mx-0 sm:mt-2 sm:w-72"
+        >
           <div className="mb-2.5 space-y-1.5 border-b-2 border-nb-ink pb-2.5">
             <span className="block text-[11px] font-extrabold uppercase tracking-wider text-nb-ink">
               Mode
